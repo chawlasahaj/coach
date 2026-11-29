@@ -142,6 +142,13 @@ export function liveWorkouts(db, now = Date.now(), maxAgeMs = 4 * 3600 * 1000, e
   return [...by.values()].filter((g) => now - Date.parse(g.last) <= maxAgeMs).sort((a, b) => b.last.localeCompare(a.last));
 }
 
+// The workout this phone still has open, already finished in the Sheet: the coach closed it
+// there, or another phone finished it. Either way this phone should let it go.
+export function closedElsewhere(active, sessions) {
+  if (!active || !active.instance_id) return false;
+  return (sessions || []).some((x) => x.instance_id === active.instance_id && String(x.finished_at ?? "").trim() !== "");
+}
+
 // One workout's logged sets laid over its planned exercises (group may be null), in the order
 // the client sees them. entry_id is instance.slot.set and slot is the exercise's place in the
 // workout, so swapped and added exercises land where they are on the client's phone.

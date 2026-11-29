@@ -44,6 +44,19 @@ const cur = () => S.active.exercises[S.active.idx];
 function saveActive() {
   if (S.active) api.LS.set(activeKey(), S.active);
 }
+
+// A workout the coach finished in the Sheet (or another phone finished) shouldn't stay open
+// here: the next Finish on this phone would overwrite that session's row with this phone's copy.
+function dropIfClosed() {
+  if (!S.boot || !L.closedElsewhere(S.active, S.boot.sessions)) return false;
+  S.active = null;
+  api.LS.del(activeKey());
+  S.sheet = null;
+  sleep();
+  if (S.view === "workout" || S.view === "finish") S.view = "home";
+  toast("This workout was already finished", 3500);
+  return true;
+}
 let saveTimer;
 function saveActiveSoon() {
   clearTimeout(saveTimer);
@@ -81,6 +94,7 @@ async function init() {
   S.boot = api.cachedBoot(S.token);
   const saved = api.LS.get(activeKey(), null);
   S.active = saved && saved.instance_id && Array.isArray(saved.exercises) && saved.exercises.length ? saved : null;
+  dropIfClosed();
   S.view = S.boot ? (S.active ? "workout" : "home") : "loading";
   render();
   if (S.view === "workout") wake();
@@ -109,8 +123,8 @@ async function refresh() {
     return;
   }
   if (S.view === "loading" || S.view === "error") S.view = S.active ? "workout" : "home";
-  // Never re-render under someone typing a set.
-  if (S.view === "home" || S.view === "history" || S.view === "watch") render();
+  // Never re-render under someone typing a set, unless the workout itself has gone.
+  if (dropIfClosed() || S.view === "home" || S.view === "history" || S.view === "watch") render();
 }
 
 function onSyncChange() {
