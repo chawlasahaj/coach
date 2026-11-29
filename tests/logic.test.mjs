@@ -454,6 +454,15 @@ test("liveWorkout lays logged sets over the plan, swaps and additions included",
   assert.deepEqual(L.liveWorkout(null, []), { exercises: [], current: -1 });
 });
 
+test("closedElsewhere spots an open workout the Sheet already lists as finished", () => {
+  const active = { instance_id: "abc" };
+  assert.equal(L.closedElsewhere(active, [{ instance_id: "abc", finished_at: "2026-11-29T01:30:00.000Z" }]), true);
+  assert.equal(L.closedElsewhere(active, [{ instance_id: "abc", finished_at: "" }]), false);
+  assert.equal(L.closedElsewhere(active, [{ instance_id: "xyz", finished_at: "2026-11-29T01:30:00.000Z" }]), false);
+  assert.equal(L.closedElsewhere(null, [{ instance_id: "abc", finished_at: "t" }]), false);
+  assert.equal(L.closedElsewhere(active, undefined), false);
+});
+
 test("searchLibrary matches every word against name, muscles and equipment", () => {
   const lib = {
     a: { exercise: "Leg Extension", primary_muscles: "Quads", equipment: "machine" },

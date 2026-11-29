@@ -323,6 +323,26 @@ async function run(name, device) {
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem("wt.demo.db")).log.filter((r) => r.session === 4).length);
   check(after === 0, "discarding removes the sets it had saved");
 
+  // A workout the coach closed in the Sheet closes on the phone too, instead of waiting for a
+  // Finish that would overwrite the coach's row.
+  await page.click("[data-a=start]");
+  await page.waitForSelector(".srow");
+  await page.click('.chk[data-si="0"]');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("wt.queue.demo") || "[]").length === 0, null, { timeout: 5000 });
+  await page.evaluate(() => {
+    const id = JSON.parse(localStorage.getItem("wt.active.demo")).instance_id;
+    const db = JSON.parse(localStorage.getItem("wt.demo.db"));
+    db.sessions.push({ instance_id: id, session: 2, session_name: "Week 1 · Day B", finished_at: new Date().toISOString(), sets_done: 1, note: "Logged by the coach." });
+    localStorage.setItem("wt.demo.db", JSON.stringify(db));
+  });
+  await page.reload();
+  await page.waitForSelector(".exlist");
+  check((await page.evaluate(() => localStorage.getItem("wt.active.demo"))) === null, "a workout finished in the Sheet closes on the phone");
+  check((await page.textContent("#toast")).includes("already finished"), "and the phone says so");
+  await shot("14-closed-elsewhere");
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("wt.demo.db")).sessions.filter((x) => x.note === "Logged by the coach.").length);
+  check(kept === 1, "the coach's session row is left as it was");
+
   // Landing page without a link, and a real-looking link before the Sheet is connected.
   await page.evaluate(() => localStorage.clear());
   await page.goto(`http://localhost:${PORT}/`);
