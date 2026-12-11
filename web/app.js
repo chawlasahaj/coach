@@ -15,7 +15,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const S = {
   token: null,
   boot: null, // what the Sheet last told us (cached for offline)
-  view: "loading", // landing | loading | error | home | workout | finish | done | history | watch
+  view: "loading", // landing | loading | error | home | workout | finish | done | history | progress | watch
   error: null,
   pick: null, // session chosen on the home screen, if not the next one
   active: null, // the workout in progress, saved on every change
@@ -25,7 +25,12 @@ const S = {
   open: new Set(), // expanded history cards
   fetchedAt: 0,
   watch: null, // instance_id of a workout in progress elsewhere, shown read-only
+  warm: false, // count warm-up sets on the Progress screen
 };
+
+// Plain mode: names and numbers only, no coach notes, cues or effort nudges. Kept per device.
+const plainKey = () => `wt.plain.${S.token}`;
+const plain = () => !!api.LS.get(plainKey(), false);
 
 const activeKey = () => `wt.active.${S.token}`;
 
@@ -124,14 +129,14 @@ async function refresh() {
   }
   if (S.view === "loading" || S.view === "error") S.view = S.active ? "workout" : "home";
   // Never re-render under someone typing a set, unless the workout itself has gone.
-  if (dropIfClosed() || S.view === "home" || S.view === "history" || S.view === "watch") render();
+  if (dropIfClosed() || S.view === "home" || S.view === "history" || S.view === "progress" || S.view === "watch") render();
 }
 
 function onSyncChange() {
   // A sync moves writes from the queue into the cached copy, so re-read it.
   const cached = api.cachedBoot(S.token);
   if (cached) S.boot = cached;
-  if (S.view === "home" || S.view === "done" || S.view === "history") render();
+  if (S.view === "home" || S.view === "done" || S.view === "history" || S.view === "progress") render();
 }
 
 /* ---------- views ---------- */
@@ -183,6 +188,7 @@ function viewError() {
 function viewHome(d) {
   const top = `<header class="bar">
     <span class="brand">${esc(APP_NAME)}</span><span class="grow"></span>${syncPill()}
+    <button class="ib" data-a="progress" aria-label="Progress">${icon("chart")}</button>
     <button class="ib" data-a="history" aria-label="History">${icon("history")}</button>
   </header>`;
   const groups = d.groups;
@@ -237,7 +243,7 @@ function viewHome(d) {
         <div class="exinfo">
           <div class="exname">${esc(name)}</div>
           <div class="exsub">${esc(L.planLine(target, lib))}</div>
-          ${target.note ? `<div class="exnote">${esc(target.note)}</div>` : ""}
+          ${target.note && !plain() ? `<div class="exnote">${esc(target.note)}</div>` : ""}
           ${chips(lib)}
         </div>
       </li>`;
@@ -355,7 +361,7 @@ function viewWorkout(d) {
       ? `All ${working.length} sets done`
       : `Set ${doneN + 1} of ${working.length}`;
   const rest = restInfo();
-  const nudge = showRir ? L.rirNudge(ex.target, ex.sets, last, bw) : null;
+  const nudge = showRir && !plain() ? L.rirNudge(ex.target, ex.sets, last, bw) : null;
   const grid = `grid${bw ? " no-kg" : ""}${showRir ? "" : " no-rir"}`;
 
   const strip = a.exercises
@@ -441,7 +447,7 @@ function viewWorkout(d) {
     ${nudge ? `<p class="nudge ${nudge.tone}" role="status">${esc(nudge.text)}</p>` : ""}
     ${ex.swappedFrom ? `<button class="swapnote" data-a="swap">${icon("swap", 16)}<span>Instead of ${esc(ex.swappedFrom)}</span></button>` : ""}
     ${superset}
-    ${ex.target.note ? `<div class="callout small">${esc(ex.target.note)}</div>` : ""}
+    ${ex.target.note && !plain() ? `<div class="callout small">${esc(ex.target.note)}</div>` : ""}
     <div class="pills" data-keep="pills">
       <a class="pill" href="${esc(L.videoHref(lib.video_url, ex.name))}" target="_blank" rel="noopener">${icon("play", 18)}<span>Video</span></a>
       <button class="pill" data-a="info">${icon("info", 18)}<span>Info</span></button>
@@ -581,6 +587,73 @@ function viewHistory(d) {
   <main class="page">${body}</main>`;
 }
 
+/* ---------- progress ---------- */
+
+// A small line of estimated 1RMs (or top-set reps when there's no load), oldest to newest.
+function spark(values) {
+  const v = values.filter((x) => x != null);
+  if (v.length < 2) return "";
+  const w = 96, h = 28, lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  const pts = v.map((x, i) => `${((i / (v.length - 1)) * (w - 4) + 2).toFixed(1)},${(h - 2 - ((x - lo) / span) * (h - 4)).toFixed(1)}`);
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts.join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${pts[pts.length - 1].split(",")[0]}" cy="${pts[pts.length - 1].split(",")[1]}" r="2.5" fill="currentColor"/></svg>`;
+}
+
+function topText(top, bw) {
+  if (!top) return "";
+  return top.kg && !bw ? `${L.fmtNum(top.kg)} kg × ${L.fmtNum(top.reps)}` : `${L.fmtNum(top.reps)} reps`;
+}
+
+function viewProgress(d) {
+  const weeks = L.weeklyVolume(d, { warm: S.warm, weeks: 8 });
+  const now = weeks[weeks.length - 1];
+  const maxSets = Math.max(1, ...weeks.map((w) => w.sets));
+  const bars = `<div class="vbars" role="img" aria-label="Working sets per week, last 8 weeks">${weeks
+    .map((w) => `<div class="vbar${w === now ? " now" : ""}"><span style="height:${Math.round((w.sets / maxSets) * 100)}%"></span><small>${w.sets || ""}</small></div>`)
+    .join("")}</div>`;
+  const block = L.blockWeeks(d.groups, d.sessions);
+  const blockHtml = block.length
+    ? `<h2 class="sh-h">Block weeks</h2><div class="bweeks">${block
+        .map((b) => `<div class="bweek${b.done >= b.planned ? " full" : b.done ? " part" : ""}"><b>${b.week}</b><small>${b.done}/${b.planned}</small></div>`)
+        .join("")}</div>`
+    : "";
+  const list = L.progress(d, { warm: S.warm });
+  const cards = list.length
+    ? list
+        .map((p) => {
+          const bw = !!libFor(d, p.name).bodyweight;
+          const useE = !bw && p.best;
+          const series = p.points.map((x) => (useE ? x.e1rm : x.top.reps));
+          return `<div class="pcard">
+            <div class="pmain"><div class="pname">${esc(p.name)}</div>
+            <div class="psub">Last ${esc(topText(p.last.top, bw))} · ${esc(L.fmtDay(p.last.date))}</div>
+            <div class="psub">Best ${esc(topText(p.bestTop, bw))}${useE ? ` · e1RM ${L.fmtNum(p.best)} kg` : ""} · ${plural(p.times, "time")}</div></div>
+            ${spark(series)}</div>`;
+        })
+        .join("")
+    : `<p class="sub">Finish a workout and your numbers show up here.</p>`;
+  return `<header class="bar">
+    <button class="ib" data-a="home" aria-label="Back">${icon("back")}</button>
+    <span class="bar-title">Progress</span>${syncPill() || '<span class="ib"></span>'}
+  </header>
+  <main class="page">
+    <div class="stats">
+      <div><b>${now.sessions}</b><span>workouts this week</span></div>
+      <div><b>${now.sets}</b><span>${S.warm ? "sets" : "working sets"}</span></div>
+      <div><b>${now.kg.toLocaleString("en-IN")}</b><span>kg lifted</span></div>
+    </div>
+    <h2 class="sh-h">Sets per week</h2>
+    ${bars}
+    ${blockHtml}
+    <div class="prow"><h2 class="sh-h">Exercises</h2>
+      <button class="chip${S.warm ? "" : " ghost"}" data-a="toggleWarm" aria-pressed="${S.warm}">${S.warm ? "Warm-ups counted" : "Warm-ups left out"}</button></div>
+    ${cards}
+    <button class="setting" data-a="togglePlain" aria-pressed="${plain()}">
+      <span><b>Plain mode</b><small>Names and numbers only: hides coach notes, how-to cues and effort tips on this device.</small></span>
+      <span class="switch${plain() ? " on" : ""}"></span>
+    </button>
+  </main>`;
+}
+
 /* ---------- bottom sheets ---------- */
 
 const RIR_LABELS = ["No more", "1 more", "2 more", "3 more", "4 more", "Easy"];
@@ -641,8 +714,8 @@ const SHEETS = {
     const perfs = L.performances(d.log, ex.name, S.active.instance_id).slice(0, 4);
     return `<h2 class="sh-title">${esc(ex.name)}</h2>
       <p class="sh-sub">${esc(L.planLine(ex.target, lib))} · rest ${L.fmtClock(ex.target.rest)}</p>
-      ${ex.target.note ? `<div class="callout"><b>From your coach</b><br>${esc(ex.target.note)}</div>` : ""}
-      ${lib.cues ? `<h3 class="sh-h">How to</h3><p class="sh-p">${esc(lib.cues)}</p>` : ""}
+      ${ex.target.note && !plain() ? `<div class="callout"><b>From your coach</b><br>${esc(ex.target.note)}</div>` : ""}
+      ${lib.cues && !plain() ? `<h3 class="sh-h">How to</h3><p class="sh-p">${esc(lib.cues)}</p>` : ""}
       ${chips(lib)}
       <h3 class="sh-h">Recent</h3>
       ${perfs.length
@@ -807,6 +880,7 @@ function render() {
     finish: () => viewFinish(d),
     done: viewDone,
     history: () => viewHistory(d),
+    progress: () => viewProgress(d),
     watch: () => viewWatch(d),
   }[S.view]();
   $app.innerHTML = html;
@@ -1029,6 +1103,20 @@ const A = {
     scrollTop();
     if (Date.now() - S.fetchedAt > 60000) refresh();
   },
+  progress() {
+    S.view = "progress";
+    render();
+    scrollTop();
+  },
+  toggleWarm() {
+    S.warm = !S.warm;
+    render();
+  },
+  togglePlain() {
+    api.LS.set(plainKey(), !plain());
+    render();
+    toast(plain() ? "Plain mode on: names and numbers only" : "Coach notes and tips back on");
+  },
   toggleHist(el) {
     const id = el.dataset.id;
     if (S.open.has(id)) S.open.delete(id);
@@ -1234,7 +1322,7 @@ const A = {
     S.sheet = null;
     render();
     // The same line sits under the set count, but that can be scrolled out of view by now.
-    if (s.done && s.type === "N" && s.rir !== "") {
+    if (s.done && s.type === "N" && s.rir !== "" && !plain()) {
       const d = data();
       const n = L.rirNudge(ex.target, ex.sets, L.lastPerformance(d.log, ex.name, S.active.instance_id), !!libFor(d, ex.name).bodyweight);
       if (n) toast(n.text, 4000);

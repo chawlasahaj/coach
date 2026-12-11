@@ -125,6 +125,8 @@ The body diagram knows these muscles: Chest, Front Delts, Side Delts, Rear Delts
 - **Log tab:** every set they tick (kg, reps, RIR), written as they go.
 - **Sessions tab:** one row per finished workout, with its duration and their notes.
 - **Email when someone finishes:** put your address in Settings → `notify_email`.
+- **Progress screen (chart button on Home):** sets and kg lifted per week, which block weeks are done, and each exercise's last and best top set with an estimated 1RM trend. Warm-ups are left out unless you tap the chip.
+- **Plain mode:** a switch at the bottom of Progress hides coach notes, how-to cues and effort tips on that device, for people who want names and numbers only.
 - **Your own columns:** you can add columns to Log or Sessions (a `coach_comment`, say) and the app leaves them alone.
 
 ## Changing things later
