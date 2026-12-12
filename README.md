@@ -124,7 +124,7 @@ The body diagram knows these muscles: Chest, Front Delts, Side Delts, Rear Delts
 ## Seeing what they did
 
 - **Live:** open the client's link on your own phone while they train. Home shows "Workout in progress"; tap it to watch each set as they tick it (it refreshes every 15 seconds). It's read-only, so don't press Start Workout there.
-- **Log tab:** every set they tick (kg, reps, RIR), written as they go.
+- **Log tab:** every set they tick (kg, reps, RIR), written as they go. A set they remove (swipe it left and tap Delete, or tap its number) comes off the Log too, and Undo puts it back.
 - **Sessions tab:** one row per finished workout, with its duration and their notes.
 - **Email when someone finishes:** put your address in Settings → `notify_email`.
 - **Progress screen (chart button on Home):** sets and kg lifted per week, which block weeks are done, and each exercise's last and best top set with an estimated 1RM trend. Warm-ups are left out unless you tap the chip.

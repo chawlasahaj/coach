@@ -824,3 +824,19 @@ export function blockRows(template, rules = {}) {
   }
   return rows;
 }
+
+// Swiping a set row left reveals its Delete button. `reveal` is that button's width in px.
+// Where the row sits while a finger drags it: it starts at `base` (0 shut, -reveal open),
+// can't go right of 0, and past the button it moves at a third of the finger's speed.
+export function swipeX(base, dx, reveal) {
+  const x = Math.min(0, base + dx);
+  return x < -reveal ? -reveal + (x + reveal) / 3 : x;
+}
+
+// On letting go: stay open if dragged past half the button, or flicked left; a flick right shuts.
+// `vx` is the finger's speed in px per ms (negative is leftward).
+export function swipeOpens(x, vx, reveal) {
+  if (vx < -0.5) return true;
+  if (vx > 0.5) return false;
+  return x < -reveal / 2;
+}

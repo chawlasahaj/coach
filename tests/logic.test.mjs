@@ -527,4 +527,17 @@ test("fmtOver counts up in whole seconds", () => {
   assert.equal(L.fmtOver(9.9), "+0:09");
   assert.equal(L.fmtOver(83.2), "+1:23");
   assert.equal(L.fmtOver(-3), "+0:00");
+test("swipeX follows the finger left, stops at 0 and slows past the button", () => {
+  assert.equal(L.swipeX(0, -40, 88), -40);
+  assert.equal(L.swipeX(0, 30, 88), 0);
+  assert.equal(L.swipeX(-88, 30, 88), -58);
+  assert.equal(L.swipeX(-88, 100, 88), 0);
+  assert.equal(L.swipeX(0, -118, 88), -98);
+});
+
+test("swipeOpens keeps the button out past halfway or on a left flick", () => {
+  assert.equal(L.swipeOpens(-50, 0, 88), true);
+  assert.equal(L.swipeOpens(-30, 0, 88), false);
+  assert.equal(L.swipeOpens(-20, -0.8, 88), true);
+  assert.equal(L.swipeOpens(-80, 0.8, 88), false);
 });

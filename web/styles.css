@@ -292,6 +292,19 @@ svg.body .mus > .hl { fill: var(--accent); }
 .shead > span:first-child { text-align: left; padding-left: 6px; }
 .tgl { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; font-size: 17px; }
 .srow { min-height: 64px; margin-top: 8px; }
+/* Swipe a set left to show Delete behind it. */
+.swipe { position: relative; margin-top: 8px; }
+.swipe > .srow {
+  margin-top: 0; position: relative; z-index: 1; background: var(--bg);
+  touch-action: pan-y; transition: transform 0.2s ease;
+}
+.swipe.moving > .srow { transition: none; user-select: none; -webkit-user-select: none; }
+.swdel {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 88px; border-radius: 10px;
+  background: var(--danger); color: #fff; font-size: 16px; font-weight: 500; visibility: hidden;
+}
+.swipe.moving .swdel, .swipe.open .swdel { visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .swipe > .srow { transition: none; } }
 .badge {
   width: 40px; height: 40px; border-radius: 50%; background: var(--fill);
   display: grid; place-items: center; font-size: 17px;
@@ -451,6 +464,13 @@ input.cell:focus { outline: 2px solid var(--primary); outline-offset: 0; backgro
   font-size: 15px; font-weight: 500; white-space: nowrap; transition: opacity 0.2s, transform 0.2s;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.act:not(.show) { pointer-events: none; }
+#toast.act.show { pointer-events: auto; }
+#toast.act { display: flex; align-items: center; gap: 14px; padding-right: 8px; }
+#toast.act button {
+  min-height: 36px; padding: 0 14px; border-radius: 999px; font-weight: 700;
+  background: var(--on-primary); color: var(--primary);
+}
 #toast.long {
   width: max-content; max-width: calc(100vw - 2 * var(--gutter)); white-space: normal;
   border-radius: 16px; text-align: center; line-height: 1.35;
