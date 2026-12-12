@@ -278,7 +278,9 @@ async function run(name, device) {
   await page.click("[data-a=rest]");
   check((await page.locator(".restbtn.over").count()) === 0, "a tap on the timer clears it");
   const ios = await page.evaluate(() => /iPhone|iPad/.test(navigator.userAgent));
-  check((await page.locator("[data-a=notifyToggle]").count()) === (ios ? 0 : 1), ios ? "iPhones and iPads aren't offered notifications" : "other phones can turn on notifications");
+  // Service workers are blocked in these runs, so no device is offered notifications here.
+  if (ios) check((await page.locator("[data-a=notifyToggle]").count()) === 0, "iPhones and iPads aren't offered notifications");
+  check((await page.textContent(".panel")).includes("beep when rest is up"), "the rest sheet says how the alert works");
   await shot("8c-rest-sheet");
   await page.keyboard.press("Escape");
   await page.click('.chk[data-si="0"]');
