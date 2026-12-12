@@ -2,7 +2,7 @@
 // the app opens instantly at the gym and picks up a new deploy on the next launch.
 // Calls to the Google Sheet are never cached here (the app keeps its own copy).
 
-const CACHE = "wt-shell-v5";
+const CACHE = "wt-shell-v6";
 const RUNTIME = "wt-runtime-v1";
 const SHELL = [
   "./",
@@ -70,4 +70,18 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (RUNTIME_HOSTS.includes(url.hostname)) e.respondWith(staleWhileRevalidate(req, RUNTIME));
+});
+
+// Tapping the "Rest's up" notification brings the app back, or opens it if it was closed.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const scope = self.registration.scope;
+      const open = list.find((c) => c.url.startsWith(scope));
+      // Each client's link carries their ?u= token, so reopen the exact page.
+      const url = (e.notification.data && e.notification.data.url) || scope;
+      return open ? open.focus() : self.clients.openWindow(url.startsWith(scope) ? url : scope);
+    }),
+  );
 });

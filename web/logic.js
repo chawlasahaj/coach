@@ -586,6 +586,35 @@ export function fmtClock(sec) {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 }
 
+// Counts up from zero, for time since a rest ended.
+export function fmtOver(sec) {
+  const t = Math.max(0, Math.floor(sec));
+  return `+${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+
+// Where a rest timer stands at `now` (ms). "over" means it ran out and the client hasn't
+// started the next set or tapped the timer yet; it counts up so a client who looks back at
+// the phone sees how long ago rest ended. After REST_OVER_MAX_SEC it goes quiet again.
+export const REST_OVER_MAX_SEC = 30 * 60;
+export function restState(rest, now) {
+  const idle = { phase: "idle", running: false, remaining: 0, over: 0, total: 1 };
+  if (!rest) return idle;
+  const total = rest.total > 0 ? rest.total : 1;
+  const left = (rest.endsAt - now) / 1000;
+  if (left > 0) return { phase: "running", running: true, remaining: left, over: 0, total };
+  if (rest.seen || -left > REST_OVER_MAX_SEC) return idle;
+  return { phase: "over", running: false, remaining: 0, over: -left, total };
+}
+
+// Whether the end-of-rest alert should go off now: once per rest, and only if it ran out a
+// moment ago. A phone that was locked through the end shows the count-up instead of beeping
+// late. A page that keeps running in the background (Android, desktop) gets a longer grace,
+// because browsers slow its timers down.
+export function restAlertDue(rest, now, hidden = false) {
+  if (!rest || rest.fired || now < rest.endsAt) return false;
+  return now - rest.endsAt < (hidden ? 60000 : 3000);
+}
+
 export function localDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

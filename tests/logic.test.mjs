@@ -496,3 +496,35 @@ test("planLine says per hand for two-dumbbell exercises with a target load", () 
   assert.equal(L.planLine(L.toTarget({ sets: 3, reps: "10-12" }), { per_hand: true }), "3 × 10–12");
   assert.equal(L.planLine(L.toTarget({ sets: 3, reps: "10-12" }), { per_side: true }), "3 × 10–12 each side");
 });
+
+test("restState counts down, then counts up until the client moves on", () => {
+  const rest = { endsAt: 100000, total: 90 };
+  assert.deepEqual(L.restState(null, 0), { phase: "idle", running: false, remaining: 0, over: 0, total: 1 });
+  const run = L.restState(rest, 40000);
+  assert.equal(run.phase, "running");
+  assert.equal(run.remaining, 60);
+  const over = L.restState(rest, 125000);
+  assert.equal(over.phase, "over");
+  assert.equal(over.over, 25);
+  assert.equal(over.remaining, 0);
+  assert.equal(L.restState({ ...rest, seen: true }, 125000).phase, "idle", "a tap on the timer clears it");
+  assert.equal(L.restState(rest, 100000 + (L.REST_OVER_MAX_SEC + 1) * 1000).phase, "idle", "goes quiet after a while");
+});
+
+test("restAlertDue fires once, only just after the end", () => {
+  const rest = { endsAt: 100000, total: 90 };
+  assert.equal(L.restAlertDue(rest, 99000), false, "not before the end");
+  assert.equal(L.restAlertDue(rest, 100400), true);
+  assert.equal(L.restAlertDue({ ...rest, fired: true }, 100400), false, "only once");
+  assert.equal(L.restAlertDue(rest, 130000), false, "a phone that was locked doesn't beep late");
+  assert.equal(L.restAlertDue(rest, 130000, true), true, "a page running in the background gets longer");
+  assert.equal(L.restAlertDue(rest, 170000, true), false);
+  assert.equal(L.restAlertDue(null, 100400), false);
+});
+
+test("fmtOver counts up in whole seconds", () => {
+  assert.equal(L.fmtOver(0), "+0:00");
+  assert.equal(L.fmtOver(9.9), "+0:09");
+  assert.equal(L.fmtOver(83.2), "+1:23");
+  assert.equal(L.fmtOver(-3), "+0:00");
+});
