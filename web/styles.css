@@ -109,6 +109,18 @@ a { color: inherit; }
   background: var(--fill); overflow: hidden; display: block;
 }
 .restbar i { display: block; height: 100%; width: 0; background: var(--primary); border-radius: 6px; transition: width 0.5s linear; }
+/* Rest ran out: the clock counts up in an orange pill until the next set or a tap. */
+.restbtn.over { margin: -4px -10px; padding: 4px 10px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
+.restbtn.over .restbar { display: none; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+#flash { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: var(--warn); opacity: 0; }
+#flash.go { animation: flash 1.6s ease-out; }
+@keyframes flash { 10%, 45% { opacity: 0.45; } 0%, 28%, 70%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .restbtn.over { animation: none; }
+  #flash.go { animation: flash-soft 1.2s ease-out; }
+}
+@keyframes flash-soft { 20% { opacity: 0.25; } 100% { opacity: 0; } }
 
 /* ---------- page ---------- */
 
@@ -405,6 +417,7 @@ input.cell:focus { outline: 2px solid var(--primary); outline-offset: 0; backgro
 .sh-sub { margin: -4px 0 0; color: var(--ink-2); font-size: 16px; }
 .sh-h { margin: 8px 0 -4px; font-size: 16px; font-weight: 700; }
 .sh-p { margin: 0; color: var(--ink-2); font-size: 16px; }
+.sh-p.small { font-size: 14px; }
 .sh-list { display: flex; flex-direction: column; }
 .sh-item {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;

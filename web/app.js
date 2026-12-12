@@ -316,11 +316,10 @@ function viewWatch(d) {
 }
 
 function restInfo() {
-  const r = S.active && S.active.rest;
-  if (!r) return { remaining: 0, total: 1, running: false };
-  const remaining = Math.max(0, (r.endsAt - Date.now()) / 1000);
-  return { remaining, total: r.total, running: remaining > 0 };
+  return L.restState(S.active && S.active.rest, Date.now());
 }
+const restText = (r) => (r.phase === "over" ? L.fmtOver(r.over) : L.fmtClock(r.remaining));
+const restLabel = (r) => (r.phase === "over" ? "Rest's up. Tap to clear" : "Rest timer");
 
 // Display numbers for each set: warm-ups count W1, W2…, working sets 1, 2, 3…
 function numbering(ex) {
@@ -435,8 +434,8 @@ function viewWorkout(d) {
     <button class="ib" data-a="menu" aria-label="Workout menu">${icon("menu")}</button>
     <span class="elapsed" data-elapsed>${L.fmtElapsed(Date.now() - Date.parse(a.started_at))}</span>
     <span class="grow"></span>
-    <button class="restbtn${rest.running ? " on" : ""}" data-a="rest" aria-label="Rest timer">
-      ${icon("stopwatch", 22)}<span class="restclock" data-rest>${L.fmtClock(rest.remaining)}</span>
+    <button class="restbtn${rest.running ? " on" : ""}${rest.phase === "over" ? " over" : ""}" data-a="rest" aria-label="${restLabel(rest)}">
+      ${icon("stopwatch", 22)}<span class="restclock" data-rest>${restText(rest)}</span>
       <span class="restbar"><i data-restbar style="width:${rest.running ? (rest.remaining / rest.total) * 100 : 0}%"></i></span>
     </button>
   </header>
@@ -737,12 +736,14 @@ const SHEETS = {
         <div class="bigclock" data-rest>${L.fmtClock(r.remaining)}</div>
         <div class="sh-row"><button class="btn btn-secondary" data-a="restAdj" data-v="-15">−15s</button>
         <button class="btn btn-secondary" data-a="restAdj" data-v="15">+15s</button></div>
-        <button class="btn btn-primary" data-a="restSkip">Skip rest</button>`;
+        <button class="btn btn-primary" data-a="restSkip">Skip rest</button>
+        ${alertBlock()}`;
     }
     return `<h2 class="sh-title">Start a rest timer</h2>
       <div class="sh-row">${[60, 90, 120, 180]
         .map((v) => `<button class="btn btn-secondary" data-a="restStart" data-v="${v}">${L.fmtClock(v)}</button>`)
-        .join("")}</div>`;
+        .join("")}</div>
+      ${alertBlock()}`;
   },
   swap() {
     const ex = cur();
@@ -1163,7 +1164,25 @@ const A = {
   },
   rest() {
     unlockAudio();
+    const r = S.active.rest;
+    if (r && restInfo().phase === "over") {
+      r.seen = true;
+      saveActive();
+      tickTimers();
+    }
     openSheet({ type: "rest" });
+  },
+  async notifyToggle() {
+    unlockAudio();
+    if (notifyOn()) {
+      api.LS.set(NOTIFY_KEY, false);
+    } else {
+      let perm = Notification.permission;
+      if (perm === "default") perm = await Notification.requestPermission().catch(() => "denied");
+      api.LS.set(NOTIFY_KEY, perm === "granted");
+      if (perm !== "granted") toast("Notifications are off for this site");
+    }
+    if (S.sheet && S.sheet.type === "rest") openSheet({ type: "rest" });
   },
   restAdj(el) {
     const r = S.active.rest;
@@ -1583,25 +1602,37 @@ document.addEventListener("visibilitychange", () => {
 
 /* ---------- timers, sound, screen ---------- */
 
+// Browsers only let a page make sound after a tap, and iPhones pause the sound engine whenever
+// the app goes to the background. So every tap wakes it up again, ready for the next alert.
 let actx = null;
 function unlockAudio() {
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === "suspended") actx.resume();
+    if (actx.state !== "running") actx.resume().catch(() => {});
   } catch {
     actx = null;
   }
 }
+document.addEventListener("pointerdown", () => S.view === "workout" && unlockAudio(), true);
 
 function beep() {
   if (!actx) return;
+  if (actx.state !== "running") {
+    actx.resume().then(tones, () => {});
+    return;
+  }
+  tones();
+}
+
+// Two bursts of three short tones. Sound plays alongside music; an iPhone on silent mutes it.
+function tones() {
   const t = actx.currentTime;
-  for (const off of [0, 0.22, 0.44]) {
+  for (const off of [0, 0.22, 0.44, 1.1, 1.32, 1.54]) {
     const o = actx.createOscillator();
     const g = actx.createGain();
     o.frequency.value = 880;
     g.gain.setValueAtTime(0.0001, t + off);
-    g.gain.exponentialRampToValueAtTime(0.35, t + off + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.5, t + off + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.16);
     o.connect(g).connect(actx.destination);
     o.start(t + off);
@@ -1614,21 +1645,70 @@ function tickTimers() {
   if (!a) return;
   const el = document.querySelector("[data-elapsed]");
   if (el) el.textContent = L.fmtElapsed(Date.now() - Date.parse(a.started_at));
-  const r = restInfo();
-  document.querySelectorAll("[data-rest]").forEach((x) => (x.textContent = L.fmtClock(r.remaining)));
+  const now = Date.now();
+  const r = L.restState(a.rest, now);
+  document.querySelectorAll(".restbtn [data-rest]").forEach((x) => (x.textContent = restText(r)));
+  document.querySelectorAll(".bigclock[data-rest]").forEach((x) => (x.textContent = L.fmtClock(r.remaining)));
   document.querySelectorAll("[data-restbar]").forEach((x) => (x.style.width = `${r.running ? (r.remaining / r.total) * 100 : 0}%`));
   const btn = document.querySelector(".restbtn");
-  if (btn) btn.classList.toggle("on", r.running);
-  if (a.rest && !a.rest.fired && !r.running) {
+  if (btn) {
+    btn.classList.toggle("on", r.running);
+    btn.classList.toggle("over", r.phase === "over");
+    btn.setAttribute("aria-label", restLabel(r));
+  }
+  if (a.rest && !a.rest.fired && now >= a.rest.endsAt) {
+    const hidden = document.visibilityState === "hidden";
+    const due = L.restAlertDue(a.rest, now, hidden);
     a.rest.fired = true;
     saveActive();
-    // Only make noise if the rest ran out while the app was open.
-    if (Date.now() - a.rest.endsAt < 3000) {
-      beep();
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-      toast("Rest's up. Next set!");
-    }
+    if (due) restAlert(hidden);
+    else if (!hidden && r.phase === "over") toast(`Rest ended ${L.fmtClock(r.over)} ago`);
   }
+}
+
+function restAlert(hidden) {
+  if (!hidden) {
+    beep();
+    flash();
+    toast("Rest's up. Next set!");
+  }
+  if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]);
+  if (hidden) notifyRest();
+}
+
+function flash() {
+  const el = document.getElementById("flash");
+  if (!el) return;
+  el.classList.remove("go");
+  void el.offsetWidth; // restart the animation
+  el.classList.add("go");
+}
+
+/* ---------- notifications ---------- */
+
+// A notification only helps where the page keeps running in the background (Android,
+// computers). iPhones and iPads pause a web app as soon as it's out of sight, so the
+// timer can't reach the notification in time there: don't offer it.
+const NOTIFY_KEY = "wt.notify";
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const canNotify = () => "Notification" in window && "serviceWorker" in navigator && window.isSecureContext && !isIOS();
+const notifyOn = () => canNotify() && Notification.permission === "granted" && !!api.LS.get(NOTIFY_KEY, false);
+
+function notifyRest() {
+  if (!notifyOn()) return;
+  navigator.serviceWorker.ready
+    .then((reg) => reg.showNotification("Rest's up", { body: "Time for your next set.", tag: "rest", renotify: true, icon: "icons/icon-192.png", data: { url: location.href } }))
+    .catch(() => {});
+}
+
+function alertBlock() {
+  if (!canNotify()) return `<p class="sh-p small">You'll hear a beep when rest is up. Keep this screen open with your sound on.</p>`;
+  if (Notification.permission === "denied") {
+    return `<p class="sh-p small">You'll hear a beep when rest is up. Notifications are blocked for this site in your browser settings.</p>`;
+  }
+  const on = notifyOn();
+  return `<button class="btn btn-secondary" data-a="notifyToggle" aria-pressed="${on}">${on ? "Notifications on: tap to turn off" : "Notify me when rest is up"}</button>
+    <p class="sh-p small">You'll hear a beep when rest is up${on ? ", and get a notification if you switch apps" : ""}.</p>`;
 }
 setInterval(tickTimers, 500);
 

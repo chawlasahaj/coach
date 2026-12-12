@@ -265,6 +265,24 @@ async function run(name, device) {
   check(["1:15", "1:14"].includes((await page.textContent(".bigclock")).trim()), "rest +15s works");
   await page.click("[data-a=restSkip]");
   check((await page.textContent("[data-rest]")).trim() === "0:00", "rest can be skipped");
+  // When rest runs out, the clock turns into an orange count-up, the screen flashes and a toast says so.
+  await page.click("[data-a=rest]");
+  await page.click('[data-a=restStart][data-v="60"]');
+  for (let i = 0; i < 4; i++) await page.click('[data-a=restAdj][data-v="-15"]');
+  await page.waitForSelector(".restbtn.over");
+  await page.keyboard.press("Escape");
+  check((await page.textContent(".restbtn [data-rest]")).trim().startsWith("+0:0"), "rest that runs out counts up");
+  check((await page.textContent("#toast")).includes("Rest's up"), "and says rest is up");
+  check((await page.locator("#flash.go").count()) === 1, "and flashes the screen");
+  await shot("8b-rest-up");
+  await page.click("[data-a=rest]");
+  check((await page.locator(".restbtn.over").count()) === 0, "a tap on the timer clears it");
+  const ios = await page.evaluate(() => /iPhone|iPad/.test(navigator.userAgent));
+  // Service workers are blocked in these runs, so no device is offered notifications here.
+  if (ios) check((await page.locator("[data-a=notifyToggle]").count()) === 0, "iPhones and iPads aren't offered notifications");
+  check((await page.textContent(".panel")).includes("beep when rest is up"), "the rest sheet says how the alert works");
+  await shot("8c-rest-sheet");
+  await page.keyboard.press("Escape");
   await page.click('.chk[data-si="0"]');
   // A big number typed but not ticked is still checked by log-all; "it's right" logs it.
   const lastSi = (await page.locator(".srow").count()) - 1;

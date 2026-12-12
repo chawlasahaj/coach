@@ -117,6 +117,8 @@ To do something that isn't in the plan, the **+** at the end of the exercise str
 
 The body diagram knows these muscles: Chest, Front Delts, Side Delts, Rear Delts, Shoulders, Biceps, Triceps, Forearms, Abs, Core, Obliques, Quads, Adductors, Hamstrings, Glutes, Calves, Lats, Upper Back, Traps and Lower Back. Any other name gets a plain figure.
 
+**When rest runs out**, the app beeps twice, flashes the screen, and the timer turns into an orange count-up until the next set is ticked or the timer is tapped. Android phones also buzz. All of this needs the app open on screen: the app keeps the screen awake during a workout where the browser allows it, and a phone on silent mutes the beep. A phone that was locked shows how long ago rest ended when it's unlocked. On Android and computers clients can also turn on a notification for when they've switched apps; iPhones and iPads pause web apps in the background, so they aren't offered it.
+
 **Estimated time** on the home screen allows 1.5 minutes to set up each exercise, 1 minute per warm-up, and 1 minute of work per set (2 for `per_side`) plus its rest. A superset's first exercise has no rest of its own, so the estimate assumes the pair is done back to back. Once a client has finished a workout in the app, the estimate is scaled to their own pace (how long their last few workouts took next to this model).
 
 ## Seeing what they did

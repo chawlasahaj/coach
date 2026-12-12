@@ -21,6 +21,26 @@ jobs:
           node-version: 22
       - run: npm test
 
+  # Clicks through the demo in Chromium on phone and tablet sizes, and keeps the screenshots.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install -g playwright@1 http-server@14
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          SHOTS: shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
