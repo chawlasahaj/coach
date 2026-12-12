@@ -60,3 +60,8 @@ tests/                logic and Apps Script unit tests, Playwright end-to-end
 - **Workflow:** work on a branch, open a PR, and merge it yourself once `npm test` and `npm run e2e` pass. The coach asked for this.
 - **PRs:** short descriptions with what changed and how it was tested. Keep each PR to one change.
 - **App copy:** short, plain, second person. Metric units. Clients include a beginner and an older parent on an iPad, so keep words simple and tap targets big.
+
+## Training blocks
+
+- A block (e.g. 12 weeks with deloads) is just Program rows, one session per day per week, named `… · Week N · Day`. The Progress screen reads `Week N` from session names to show which block weeks are done.
+- Write one with `blockRows()` in `web/logic.js` (or `node tools/block.mjs template.json`), then append the rows to Program. Keep templates in `blocks/`, which git ignores: they're a client's plan.

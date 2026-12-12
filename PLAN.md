@@ -28,8 +28,8 @@
 - [x] **Go live:** GitHub Pages on, all clients' plans loaded.
 - [x] **Exercise library and swaps:** pattern, equipment, coach's swaps and injury flags in the Exercises tab; a Swap button in the workout that filters by missing equipment and never offers a flagged movement.
 - [x] **From the first sessions:** effort nudges towards the target RIR, warm-up ramps, a target RIR per set, "log the rest" at finish, supersets shown before and during the workout, a live view for the coach, adding and swapping in any exercise, kg per hand, a time estimate that counts one-side exercises and learns each client's pace, sets pre-filled from the set before, and a check on reps over 50.
+- [x] **Progress and blocks:** a Progress screen (sets and kg per week, block weeks done, each exercise's last and best top set with an estimated 1RM trend, warm-ups left out unless asked), a per-device plain mode (names and numbers only), and `blockRows` + `tools/block.mjs` to write a periodised block (set ramp, RIR taper, deloads, peak weeks) into Program rows.
 - [ ] **2 · Polish from real use:**
-  - a progress chart per exercise
   - pull-to-refresh
   - better thumbnails for exercises without a video
 - [ ] **3 · Coach features:**

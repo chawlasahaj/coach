@@ -8,6 +8,7 @@ const P = {
     '<circle cx="12" cy="13.5" r="7.5" fill="currentColor" stroke="none"/><path d="M10 3.2h4" stroke-width="2.4" stroke-linecap="round"/><path d="M12 13.5V9.8" stroke="var(--bg)" stroke-width="2.2" stroke-linecap="round"/>',
   history:
     '<path d="M5 4h14M5 20h14M8 4v16M16 4v16M5 9h14M5 15h14" stroke-width="2" stroke-linecap="round"/>',
+  chart: '<path d="M4 19h16" stroke-width="2" stroke-linecap="round"/><path d="M5 15l4.5-4.5 3.5 3L19 7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
   info: '<path d="M6 19V12M12 19V6M18 19v-9" stroke-width="2.8" stroke-linecap="round"/>',
   warm: '<circle cx="12" cy="6" r="2.6" fill="currentColor" stroke="none"/><path d="M7 20l3-6 3 2v4M10 14l1.5-4.5L16 12l2.5-1.5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',

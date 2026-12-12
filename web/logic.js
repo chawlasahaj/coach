@@ -625,3 +625,173 @@ export function initials(name) {
   const words = String(name ?? "").replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
   return (words.slice(0, 2).map((w) => w[0]).join("") || "?").toUpperCase();
 }
+
+/* ---------- progress ---------- */
+
+// Estimated one-rep max (Epley). Only from sets of 1-15 reps with a load: past that it means little.
+export function e1rm(kg, reps) {
+  const k = numOrNull(kg);
+  const r = numOrNull(reps);
+  if (!k || !r || r < 1 || r > 15) return null;
+  return r === 1 ? k : Math.round(k * (1 + r / 30) * 10) / 10;
+}
+
+// Monday of the week a local YYYY-MM-DD date falls in, as YYYY-MM-DD.
+export function weekStart(ymd) {
+  const [y, m, d] = String(ymd).slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
+  return dt.toISOString().slice(0, 10);
+}
+
+// The block week a session belongs to, read from its name ("Week 3 · Push" → 3), or null.
+export function blockWeek(name) {
+  const m = String(name || "").match(/\bweek\s*(\d{1,2})\b/i);
+  return m ? Number(m[1]) : null;
+}
+
+// Sets from finished workouts only, warm-ups left out unless asked for.
+function countedSets(db, warm) {
+  const done = new Set((db.sessions || []).filter((s) => s.finished_at).map((s) => s.instance_id));
+  return (db.log || []).filter((r) => done.has(r.instance_id) && (warm || r.set_type !== "W"));
+}
+
+// The best set of a workout: heaviest load (more reps breaks a tie); most reps when there's no load.
+function topSet(sets) {
+  let best = null;
+  for (const s of sets) {
+    const kg = numOrNull(s.kg) || 0;
+    const reps = numOrNull(s.reps) || 0;
+    if (!best || kg > best.kg || (kg === best.kg && reps > best.reps)) best = { kg, reps };
+  }
+  return best;
+}
+
+// One card per exercise: its top set and estimated 1RM each time it was done, newest last.
+export function progress(db, { warm = false } = {}) {
+  const byEx = new Map();
+  const dates = new Map((db.sessions || []).map((s) => [s.instance_id, s.date]));
+  for (const r of countedSets(db, warm)) {
+    if (!byEx.has(r.exercise)) byEx.set(r.exercise, new Map());
+    const per = byEx.get(r.exercise);
+    if (!per.has(r.instance_id)) per.set(r.instance_id, []);
+    per.get(r.instance_id).push(r);
+  }
+  const out = [];
+  for (const [name, per] of byEx) {
+    const points = [...per.entries()]
+      .map(([id, sets]) => {
+        const top = topSet(sets);
+        const best = Math.max(0, ...sets.map((s) => e1rm(s.kg, s.reps) || 0));
+        return { date: dates.get(id) || sets[0].date, top, e1rm: best || null, sets: sets.length };
+      })
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const last = points[points.length - 1];
+    const bestE = Math.max(0, ...points.map((p) => p.e1rm || 0)) || null;
+    const bestTop = points.reduce((b, p) => (!b || p.top.kg > b.kg || (p.top.kg === b.kg && p.top.reps > b.reps) ? p.top : b), null);
+    out.push({ name, points, last, best: bestE, bestTop, times: points.length });
+  }
+  return out.sort((a, b) => String(b.last.date).localeCompare(String(a.last.date)) || a.name.localeCompare(b.name));
+}
+
+// Working sets and kg lifted per week (Monday to Sunday), oldest first, the last `weeks` weeks
+// up to the week of `today`, empty weeks included.
+export function weeklyVolume(db, { warm = false, weeks = 8, today = localDate() } = {}) {
+  const tally = new Map();
+  const sessions = new Map();
+  for (const s of db.sessions || []) {
+    if (!s.finished_at) continue;
+    const w = weekStart(s.date);
+    sessions.set(w, (sessions.get(w) || 0) + 1);
+  }
+  for (const r of countedSets(db, warm)) {
+    const w = weekStart(r.date);
+    const t = tally.get(w) || { sets: 0, kg: 0 };
+    t.sets += 1;
+    t.kg += (numOrNull(r.kg) || 0) * (numOrNull(r.reps) || 0);
+    tally.set(w, t);
+  }
+  const end = weekStart(today);
+  const out = [];
+  const [y, m, d] = end.split("-").map(Number);
+  for (let i = weeks - 1; i >= 0; i--) {
+    const dt = new Date(Date.UTC(y, m - 1, d - 7 * i));
+    const w = dt.toISOString().slice(0, 10);
+    const t = tally.get(w) || { sets: 0, kg: 0 };
+    out.push({ week: w, sets: t.sets, kg: Math.round(t.kg), sessions: sessions.get(w) || 0 });
+  }
+  return out;
+}
+
+// How many sessions are done in each block week, against how many the plan has.
+export function blockWeeks(groups, sessions) {
+  const done = finishedNumbers(sessions);
+  const weeks = new Map();
+  for (const g of groups) {
+    const w = blockWeek(g.name);
+    if (w == null) continue;
+    const t = weeks.get(w) || { week: w, planned: 0, done: 0 };
+    t.planned += 1;
+    if (done.has(g.session)) t.done += 1;
+    weeks.set(w, t);
+  }
+  return [...weeks.values()].sort((a, b) => a.week - b.week);
+}
+
+/* ---------- training blocks ---------- */
+
+// Turns a block template into Program rows, one session per day per week.
+// template: { client_id, first_session, name, days: [{ name, exercises: [{ exercise, sets, reps, rest_sec, warmup_sets, type }] }] }
+// rules:    { weeks, deload: [5, 10], peak: [11, 12], rir_from: 3, rir_to: 1, add_sets_every: 2, max_extra_sets: 2 }
+// Build weeks add a set to each exercise every `add_sets_every` weeks (up to `max_extra_sets`)
+// and walk RIR down from rir_from to rir_to. Deload weeks halve the sets (rounding up, min 1)
+// at rir_from. Peak weeks keep the most sets and hold rir_to, with compounds at rir_to - 1 (min 0).
+export function blockRows(template, rules = {}) {
+  const r = { weeks: 12, deload: [5, 10], peak: [11, 12], rir_from: 3, rir_to: 1, add_sets_every: 2, max_extra_sets: 2, ...rules };
+  const deload = new Set(r.deload);
+  const peak = new Set(r.peak);
+  const build = [];
+  for (let w = 1; w <= r.weeks; w++) if (!deload.has(w) && !peak.has(w)) build.push(w);
+  const rows = [];
+  let session = Number(template.first_session) || 1;
+  for (let w = 1; w <= r.weeks; w++) {
+    const kind = deload.has(w) ? "Deload" : peak.has(w) ? "Peak" : "";
+    const bi = build.indexOf(w);
+    for (const day of template.days) {
+      const name = `${template.name ? template.name + " · " : ""}Week ${w}${kind ? " " + kind : ""} · ${day.name}`;
+      day.exercises.forEach((ex, i) => {
+        const base = Number(ex.sets) || 3;
+        let sets;
+        let rir;
+        if (kind === "Deload") {
+          sets = Math.max(1, Math.ceil(base / 2));
+          rir = r.rir_from;
+        } else if (kind === "Peak") {
+          sets = base + r.max_extra_sets;
+          rir = ex.type === "compound" ? Math.max(0, r.rir_to - 1) : r.rir_to;
+        } else {
+          sets = base + Math.min(r.max_extra_sets, Math.floor(bi / r.add_sets_every));
+          const span = Math.max(1, build.length - 1);
+          rir = Math.round(r.rir_from - ((r.rir_from - r.rir_to) * bi) / span);
+        }
+        rows.push({
+          client_id: template.client_id,
+          session,
+          session_name: name,
+          order: i + 1,
+          exercise: ex.exercise,
+          sets,
+          reps: String(ex.reps ?? ""),
+          target_kg: "",
+          target_rir: ex.no_rir ? "" : String(rir),
+          rest_sec: ex.rest_sec ?? DEFAULT_REST_SEC,
+          warmup_sets: ex.warmup_sets ?? 0,
+          note: ex.note || "",
+        });
+      });
+      session += 1;
+    }
+  }
+  return rows;
+}
