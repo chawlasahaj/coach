@@ -25,6 +25,7 @@ const S = {
   open: new Set(), // expanded history cards
   fetchedAt: 0,
   watch: null, // instance_id of a workout in progress elsewhere, shown read-only
+  undo: null, // how an exercise's sets were before a delete or tick-all, while Undo is on screen
   warm: false, // count warm-up sets on the Progress screen
 };
 
@@ -415,14 +416,16 @@ function viewWorkout(d) {
             s.rir !== "" ? esc(s.rir === "5" ? "5+" : s.rir) : `<span class="ph">${esc(s.type === "W" ? "–" : L.rirFor(ex.target, nums[i]) || "–")}</span>`
           }</button>`
         : "";
-      return `<div class="srow ${grid}${s.done ? " done" : ""}">
+      return `<div class="swipe" data-si="${i}">
+        <button class="swdel" data-a="swipeDel" data-si="${i}" tabindex="-1" aria-hidden="true">Delete</button>
+        <div class="srow ${grid}${s.done ? " done" : ""}">
         <button class="badge${s.type === "W" ? " w" : ""}" data-a="setmenu" data-si="${i}" aria-label="Set ${n} options">${n}</button>
         <div class="tgt${muted ? " muted" : ""}">${col.split(" × ").map((p, j) => `<span>${j ? "× " : ""}${esc(p)}</span>`).join(" ")}</div>
         ${bw ? "" : `<input class="cell" data-f="kg" data-si="${i}" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="${esc(sg.kg)}" ${boxValue(s, sg, "kg")} aria-label="Set ${n} kilograms${lib.per_hand ? " per hand" : ""}">`}
         <input class="cell" data-f="reps" data-si="${i}" inputmode="numeric" enterkeyhint="done" autocomplete="off" placeholder="${esc(sg.reps)}" ${boxValue(s, sg, "reps")} aria-label="Set ${n} reps${lib.per_side ? " each side" : ""}">
         ${rirCell}
         <button class="chk${s.done ? " on" : ""}" data-a="tick" data-si="${i}" aria-pressed="${s.done}" aria-label="Set ${n} done">${s.done ? icon("check", 20) : ""}</button>
-      </div>`;
+      </div></div>`;
     })
     .join("");
 
@@ -461,7 +464,7 @@ function viewWorkout(d) {
         ${bw ? "" : `<span>${lib.per_hand ? "kg/hand" : "kg"}</span>`}
         <span>${lib.per_side ? "Reps/side" : "Reps"}</span>
         ${showRir ? "<span>RIR</span>" : ""}
-        <button class="chk${allDone ? " on" : ""}" data-a="tickAll" aria-label="Tick every set">${allDone ? icon("check", 20) : ""}</button>
+        <button class="chk${allDone ? " on" : ""}" data-a="tickAll" aria-label="${allDone ? "Untick every set" : "Tick every set"}">${allDone ? icon("check", 20) : ""}</button>
       </div>
       ${rows}
     </div>
@@ -903,8 +906,10 @@ function centerTile() {
 }
 
 let toastTimer;
-function toast(msg, ms = 2400) {
+function toast(msg, ms = 2400, action = null) {
   $toast.textContent = msg;
+  $toast.classList.toggle("act", !!action);
+  if (action) $toast.insertAdjacentHTML("beforeend", `<button data-a="${action.a}">${esc(action.label)}</button>`);
   $toast.classList.toggle("long", msg.length > 32);
   $toast.classList.add("show");
   clearTimeout(toastTimer);
@@ -1002,6 +1007,35 @@ function removeSet(exIdx, si) {
   if (s.done) api.enqueue(S.token, { type: "delete_set", entry_id: entryId(exIdx, s) });
   ex.sets.splice(si, 1);
   queueExercise(exIdx); // renumbers the sets still ticked
+  return s;
+}
+
+// Unticking takes a set off the Log, and boxes filled from their pre-fill follow the set above again.
+function untickSet(exIdx, s) {
+  s.done = false;
+  for (const f of s.prefilled || []) s[f] = "";
+  s.prefilled = [];
+  api.enqueue(S.token, { type: "delete_set", entry_id: entryId(exIdx, s) });
+}
+
+// Keeps a copy of an exercise's sets so Undo can put them back (see A.undo).
+function keepForUndo(exIdx) {
+  S.undo = {
+    instance_id: S.active.instance_id, x: exIdx,
+    sets: JSON.parse(JSON.stringify(S.active.exercises[exIdx].sets)),
+  };
+  return S.undo;
+}
+const offerUndo = (msg) => toast(msg, 5000, { a: "undo", label: "Undo" });
+
+// Deletes a set and offers Undo for a few seconds. A ticked set leaves the Sheet too,
+// and Undo logs it again with the same entry_id.
+function deleteWithUndo(exIdx, si) {
+  keepForUndo(exIdx);
+  removeSet(exIdx, si);
+  saveActive();
+  render();
+  offerUndo("Set removed");
 }
 
 function startRest(sec) {
@@ -1277,11 +1311,7 @@ const A = {
     const ex = cur();
     const s = ex.sets[si];
     if (s.done) {
-      s.done = false;
-      // Boxes filled from their pre-fill go back to following the set above.
-      for (const f of s.prefilled || []) s[f] = "";
-      s.prefilled = [];
-      api.enqueue(S.token, { type: "delete_set", entry_id: entryId(S.active.idx, s) });
+      untickSet(S.active.idx, s);
       queueExercise(S.active.idx);
       saveActive();
       render();
@@ -1305,11 +1335,23 @@ const A = {
     render();
     if (d.client.show_rir && s.type === "N" && s.rir === "") openSheet({ type: "rir", si });
   },
+  // Ticks every set; when they're all ticked already, unticks them. Either way Undo follows.
   tickAll() {
     const d = data();
     const ex = cur();
-    if (ex.sets.length && ex.sets.every((s) => s.done)) return;
-    if (ex.sets.some((s, si) => !s.done && askReps(S.active.idx, si, "tickAll"))) return;
+    const x = S.active.idx;
+    if (ex.sets.length && ex.sets.every((s) => s.done)) {
+      keepForUndo(x);
+      ex.sets.forEach((s) => untickSet(x, s));
+      queueExercise(x);
+      saveActive();
+      render();
+      offerUndo(`${plural(ex.sets.length, "set")} unticked`);
+      return;
+    }
+    if (ex.sets.some((s, si) => !s.done && askReps(x, si, "tickAll"))) return;
+    const before = JSON.parse(JSON.stringify(ex.sets));
+    const restBefore = S.active.rest;
     for (let si = 0; si < ex.sets.length; si++) {
       const s = ex.sets[si];
       if (s.done) continue;
@@ -1324,10 +1366,12 @@ const A = {
       s.done = true;
       s.at = new Date().toISOString();
     }
-    queueExercise(S.active.idx);
-    startRest(L.restFor(S.active.exercises, S.active.idx));
+    queueExercise(x);
+    startRest(L.restFor(S.active.exercises, x));
     saveActive();
     render();
+    S.undo = { instance_id: S.active.instance_id, x, sets: before, restBefore, rest: S.active.rest };
+    offerUndo("All sets ticked");
   },
   rir(el) {
     openSheet({ type: "rir", si: Number(el.dataset.si) });
@@ -1384,9 +1428,30 @@ const A = {
     render();
   },
   deleteSet() {
-    removeSet(S.active.idx, S.sheet.si);
-    saveActive();
+    const si = S.sheet.si;
     S.sheet = null;
+    deleteWithUndo(S.active.idx, si);
+  },
+  swipeDel(el) {
+    deleteWithUndo(S.active.idx, Number(el.dataset.si));
+  },
+  // Puts an exercise's sets back as they were before the last delete or tick-all. Sets ticked
+  // since come off the Log; sets ticked before go back on it with the same entry_id.
+  undo() {
+    const u = S.undo;
+    S.undo = null;
+    $toast.classList.remove("show", "act");
+    if (!u || !S.active || S.active.instance_id !== u.instance_id) return;
+    const ex = S.active.exercises[u.x];
+    if (!ex) return;
+    const wasDone = new Set(u.sets.filter((s) => s.done).map((s) => s.id));
+    for (const s of ex.sets) {
+      if (s.done && !wasDone.has(s.id)) api.enqueue(S.token, { type: "delete_set", entry_id: entryId(u.x, s) });
+    }
+    ex.sets = u.sets;
+    if (u.rest && S.active.rest === u.rest) S.active.rest = u.restBefore || null;
+    queueExercise(u.x);
+    saveActive();
     render();
   },
   finish() {
@@ -1491,6 +1556,106 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   A[el.dataset.a](el);
 });
+
+// Swipe a set row left to show its Delete button (tapping the set number does the same from a
+// menu). Pointer events cover touch and mouse; `touch-action: pan-y` on the row leaves
+// up-and-down to the page, so sideways drags come here.
+const REVEAL = 88;
+let sw = null; // the drag in progress
+let swOpen = null; // the row whose Delete button is showing
+let noClickUntil = 0; // a swipe, or a tap that only shuts a row, shouldn't also press what's under it
+
+function shutSwipe() {
+  if (swOpen) {
+    swOpen.classList.remove("open");
+    const row = swOpen.querySelector(".srow");
+    if (row) row.style.transform = "";
+    swOpen.querySelector(".swdel")?.setAttribute("aria-hidden", "true");
+  }
+  swOpen = null;
+}
+
+document.addEventListener("click", (e) => {
+  if (Date.now() < noClickUntil) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+
+document.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (sw && sw.state === "drag") {
+    // A drag whose release never came: put that row back.
+    sw.wrap.classList.remove("moving");
+    sw.row.style.transform = sw.wrap.classList.contains("open") ? `translateX(${-REVEAL}px)` : "";
+  }
+  sw = null;
+  if (swOpen && !swOpen.isConnected) swOpen = null;
+  const wrap = e.target.closest && e.target.closest(".swipe");
+  if (e.target.closest && e.target.closest(".swdel")) return; // pressing Delete
+  const wasOpen = swOpen;
+  if (wasOpen && wasOpen !== wrap) shutSwipe();
+  if (!wrap) {
+    if (wasOpen) noClickUntil = Date.now() + 400;
+    return;
+  }
+  sw = {
+    id: e.pointerId, wrap, row: wrap.querySelector(".srow"), x0: e.clientX, y0: e.clientY,
+    base: wrap.classList.contains("open") ? -REVEAL : 0, x: 0, state: "wait", shut: !!wasOpen,
+    t: e.timeStamp, lx: e.clientX, vx: 0,
+  };
+  sw.x = sw.base;
+});
+
+document.addEventListener("pointermove", (e) => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x0;
+  const dy = e.clientY - sw.y0;
+  if (sw.state === "wait") {
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    if (Math.abs(dy) >= Math.abs(dx)) {
+      sw = null; // scrolling the page
+      return;
+    }
+    sw.state = "drag";
+    sw.wrap.classList.add("moving");
+    if (document.activeElement && sw.wrap.contains(document.activeElement)) document.activeElement.blur();
+  }
+  const dt = e.timeStamp - sw.t;
+  if (dt > 0) sw.vx = (e.clientX - sw.lx) / dt;
+  sw.t = e.timeStamp;
+  sw.lx = e.clientX;
+  sw.x = L.swipeX(sw.base, dx, REVEAL);
+  sw.row.style.transform = `translateX(${sw.x}px)`;
+});
+
+function endSwipe(e) {
+  if (!sw || e.pointerId !== sw.id) return;
+  const d = sw;
+  sw = null;
+  if (d.state !== "drag") {
+    if (d.shut) {
+      // A tap on an open row just shuts it.
+      shutSwipe();
+      noClickUntil = Date.now() + 400;
+    }
+    return;
+  }
+  noClickUntil = Date.now() + 400;
+  d.wrap.classList.remove("moving");
+  if (!d.wrap.isConnected) return;
+  if (e.type !== "pointercancel" && L.swipeOpens(d.x, d.vx, REVEAL)) {
+    d.wrap.classList.add("open");
+    d.row.style.transform = `translateX(${-REVEAL}px)`;
+    d.wrap.querySelector(".swdel").removeAttribute("aria-hidden");
+    swOpen = d.wrap;
+  } else {
+    swOpen = d.wrap;
+    shutSwipe();
+  }
+}
+document.addEventListener("pointerup", endSwipe);
+document.addEventListener("pointercancel", endSwipe);
 
 function cleanKg(v) {
   let s = v.replace(",", ".").replace(/[^\d.]/g, "");

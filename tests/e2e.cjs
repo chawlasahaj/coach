@@ -170,6 +170,14 @@ async function run(name, device) {
   check((await box(1, "reps").inputValue()) === "15", "the set below follows the fix");
   await page.click("[data-a=tickAll]");
   check(await page.locator(".srow.done").count() === 2, "tick-all completes every set");
+  check((await page.textContent("#toast")).includes("Undo"), "tick-all offers Undo");
+  await page.click("#toast [data-a=undo]");
+  check(await page.locator(".srow.done").count() === 0, "Undo unticks them again");
+  await page.click("[data-a=tickAll]");
+  await page.click("[data-a=tickAll]");
+  check(await page.locator(".srow.done").count() === 0, "the top box, pressed again, unticks every set");
+  await page.click("#toast [data-a=undo]");
+  check(await page.locator(".srow.done").count() === 2, "and Undo ticks them back");
   await shot("6-bodyweight");
 
   await page.click("[data-a=finish]");
@@ -255,6 +263,29 @@ async function run(name, device) {
   await page.click('.badge[data-si="0"]');
   await page.click("[data-a=deleteSet]");
   check(await page.locator(".srow").count() === before - 1, "a set can be deleted");
+  check((await page.textContent("#toast")).includes("Undo"), "deleting offers Undo");
+  await page.click("#toast [data-a=undo]");
+  check(await page.locator(".srow").count() === before, "Undo puts the set back");
+  // Swiping a set left shows Delete behind it. A tap anywhere else hides it again.
+  const swipe = async (si) => {
+    const b = await page.locator(`.swipe[data-si="${si}"] .tgt`).boundingBox();
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(x - i * 15, y);
+    await page.mouse.up();
+    await page.waitForTimeout(450); // the row slides, and the click a drag leaves behind is ignored
+  };
+  await swipe(1);
+  check(await page.locator(".swipe.open").count() === 1, "swiping a set left shows Delete");
+  await shot("8a-swipe-delete");
+  await page.click(".extitle");
+  check(await page.locator(".swipe.open").count() === 0, "a tap elsewhere hides it");
+  await page.waitForTimeout(450);
+  await swipe(1);
+  await page.click(".swipe.open .swdel");
+  check(await page.locator(".srow").count() === before - 1, "Delete removes the swiped set");
   await page.click("[data-a=rest]");
   if (await page.locator("[data-a=restSkip]").count()) {
     await page.click("[data-a=restSkip]"); // still resting from an earlier tick
