@@ -170,6 +170,14 @@ async function run(name, device) {
   check((await box(1, "reps").inputValue()) === "15", "the set below follows the fix");
   await page.click("[data-a=tickAll]");
   check(await page.locator(".srow.done").count() === 2, "tick-all completes every set");
+  check((await page.textContent("#toast")).includes("Undo"), "tick-all offers Undo");
+  await page.click("#toast [data-a=undo]");
+  check(await page.locator(".srow.done").count() === 0, "Undo unticks them again");
+  await page.click("[data-a=tickAll]");
+  await page.click("[data-a=tickAll]");
+  check(await page.locator(".srow.done").count() === 0, "the top box, pressed again, unticks every set");
+  await page.click("#toast [data-a=undo]");
+  check(await page.locator(".srow.done").count() === 2, "and Undo ticks them back");
   await shot("6-bodyweight");
 
   await page.click("[data-a=finish]");
@@ -256,7 +264,7 @@ async function run(name, device) {
   await page.click("[data-a=deleteSet]");
   check(await page.locator(".srow").count() === before - 1, "a set can be deleted");
   check((await page.textContent("#toast")).includes("Undo"), "deleting offers Undo");
-  await page.click("#toast [data-a=undoDelete]");
+  await page.click("#toast [data-a=undo]");
   check(await page.locator(".srow").count() === before, "Undo puts the set back");
   // Swiping a set left shows Delete behind it. A tap anywhere else hides it again.
   const swipe = async (si) => {

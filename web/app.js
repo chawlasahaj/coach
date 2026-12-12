@@ -25,7 +25,7 @@ const S = {
   open: new Set(), // expanded history cards
   fetchedAt: 0,
   watch: null, // instance_id of a workout in progress elsewhere, shown read-only
-  undo: null, // the set just deleted, while its Undo is on screen
+  undo: null, // how an exercise's sets were before a delete or tick-all, while Undo is on screen
   warm: false, // count warm-up sets on the Progress screen
 };
 
@@ -464,7 +464,7 @@ function viewWorkout(d) {
         ${bw ? "" : `<span>${lib.per_hand ? "kg/hand" : "kg"}</span>`}
         <span>${lib.per_side ? "Reps/side" : "Reps"}</span>
         ${showRir ? "<span>RIR</span>" : ""}
-        <button class="chk${allDone ? " on" : ""}" data-a="tickAll" aria-label="Tick every set">${allDone ? icon("check", 20) : ""}</button>
+        <button class="chk${allDone ? " on" : ""}" data-a="tickAll" aria-label="${allDone ? "Untick every set" : "Tick every set"}">${allDone ? icon("check", 20) : ""}</button>
       </div>
       ${rows}
     </div>
@@ -1010,14 +1010,32 @@ function removeSet(exIdx, si) {
   return s;
 }
 
+// Unticking takes a set off the Log, and boxes filled from their pre-fill follow the set above again.
+function untickSet(exIdx, s) {
+  s.done = false;
+  for (const f of s.prefilled || []) s[f] = "";
+  s.prefilled = [];
+  api.enqueue(S.token, { type: "delete_set", entry_id: entryId(exIdx, s) });
+}
+
+// Keeps a copy of an exercise's sets so Undo can put them back (see A.undo).
+function keepForUndo(exIdx) {
+  S.undo = {
+    instance_id: S.active.instance_id, x: exIdx,
+    sets: JSON.parse(JSON.stringify(S.active.exercises[exIdx].sets)),
+  };
+  return S.undo;
+}
+const offerUndo = (msg) => toast(msg, 5000, { a: "undo", label: "Undo" });
+
 // Deletes a set and offers Undo for a few seconds. A ticked set leaves the Sheet too,
 // and Undo logs it again with the same entry_id.
 function deleteWithUndo(exIdx, si) {
-  const s = removeSet(exIdx, si);
-  S.undo = { instance_id: S.active.instance_id, x: exIdx, si, s };
+  keepForUndo(exIdx);
+  removeSet(exIdx, si);
   saveActive();
   render();
-  toast("Set removed", 5000, { a: "undoDelete", label: "Undo" });
+  offerUndo("Set removed");
 }
 
 function startRest(sec) {
@@ -1293,11 +1311,7 @@ const A = {
     const ex = cur();
     const s = ex.sets[si];
     if (s.done) {
-      s.done = false;
-      // Boxes filled from their pre-fill go back to following the set above.
-      for (const f of s.prefilled || []) s[f] = "";
-      s.prefilled = [];
-      api.enqueue(S.token, { type: "delete_set", entry_id: entryId(S.active.idx, s) });
+      untickSet(S.active.idx, s);
       queueExercise(S.active.idx);
       saveActive();
       render();
@@ -1321,11 +1335,23 @@ const A = {
     render();
     if (d.client.show_rir && s.type === "N" && s.rir === "") openSheet({ type: "rir", si });
   },
+  // Ticks every set; when they're all ticked already, unticks them. Either way Undo follows.
   tickAll() {
     const d = data();
     const ex = cur();
-    if (ex.sets.length && ex.sets.every((s) => s.done)) return;
-    if (ex.sets.some((s, si) => !s.done && askReps(S.active.idx, si, "tickAll"))) return;
+    const x = S.active.idx;
+    if (ex.sets.length && ex.sets.every((s) => s.done)) {
+      keepForUndo(x);
+      ex.sets.forEach((s) => untickSet(x, s));
+      queueExercise(x);
+      saveActive();
+      render();
+      offerUndo(`${plural(ex.sets.length, "set")} unticked`);
+      return;
+    }
+    if (ex.sets.some((s, si) => !s.done && askReps(x, si, "tickAll"))) return;
+    const before = JSON.parse(JSON.stringify(ex.sets));
+    const restBefore = S.active.rest;
     for (let si = 0; si < ex.sets.length; si++) {
       const s = ex.sets[si];
       if (s.done) continue;
@@ -1340,10 +1366,12 @@ const A = {
       s.done = true;
       s.at = new Date().toISOString();
     }
-    queueExercise(S.active.idx);
-    startRest(L.restFor(S.active.exercises, S.active.idx));
+    queueExercise(x);
+    startRest(L.restFor(S.active.exercises, x));
     saveActive();
     render();
+    S.undo = { instance_id: S.active.instance_id, x, sets: before, restBefore, rest: S.active.rest };
+    offerUndo("All sets ticked");
   },
   rir(el) {
     openSheet({ type: "rir", si: Number(el.dataset.si) });
@@ -1407,14 +1435,21 @@ const A = {
   swipeDel(el) {
     deleteWithUndo(S.active.idx, Number(el.dataset.si));
   },
-  undoDelete() {
+  // Puts an exercise's sets back as they were before the last delete or tick-all. Sets ticked
+  // since come off the Log; sets ticked before go back on it with the same entry_id.
+  undo() {
     const u = S.undo;
     S.undo = null;
     $toast.classList.remove("show", "act");
     if (!u || !S.active || S.active.instance_id !== u.instance_id) return;
     const ex = S.active.exercises[u.x];
     if (!ex) return;
-    ex.sets.splice(Math.min(u.si, ex.sets.length), 0, u.s);
+    const wasDone = new Set(u.sets.filter((s) => s.done).map((s) => s.id));
+    for (const s of ex.sets) {
+      if (s.done && !wasDone.has(s.id)) api.enqueue(S.token, { type: "delete_set", entry_id: entryId(u.x, s) });
+    }
+    ex.sets = u.sets;
+    if (u.rest && S.active.rest === u.rest) S.active.rest = u.restBefore || null;
     queueExercise(u.x);
     saveActive();
     render();
