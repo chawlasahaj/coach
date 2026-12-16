@@ -344,6 +344,113 @@ export function rirNudge(target, sets, last, bodyweight) {
   return null;
 }
 
+/* ---------- progression ---------- */
+
+// The next working weight comes from what was logged last time, not only the plan. With RIR
+// rated on every set, each set says how many reps the weight was really worth (reps + RIR,
+// Epley); the next load gives today's target reps at today's target RIR. Without RIR it's
+// double progression: every set at the top of the range adds a step, most sets under the
+// bottom takes one off. Either way, a set under the bottom of the range never adds weight,
+// a deload is 90% of the last normal week, and sessions that were deloads don't count as
+// "last time". With no logged load yet, the coach's target_kg stands.
+
+export const isDeload = (sessionName) => /\bdeload\b/i.test(String(sessionName || ""));
+
+// Added load (weighted pull-ups) and assistance (assisted dips) don't scale like a lift.
+const addedLoad = (name) => /\bweighted\b/i.test(String(name || ""));
+const assisted = (name) => /\bassist(ed)?\b/i.test(String(name || ""));
+
+// Repetitions a load is worth at failure, as the Epley factor: 1 + reps / 30.
+const effort = (reps, rir) => 1 + (reps + rir) / 30;
+
+const mid = (r) => (r && r.lo != null ? (r.lo + r.hi) / 2 : null);
+
+// The smallest jump on this exercise. Barbells move in 2.5. Elsewhere (dumbbell racks and
+// stacks differ by gym) the smallest gap between loads this client has logged on it, else a default.
+export function loadStep(lib = {}, loads = []) {
+  const eq = splitList(lib.equipment).map(norm).join(" ");
+  if (/\b(barbell|smith|ez)/.test(eq)) return 2.5;
+  const ks = [...new Set(loads.map(numOrNull).filter((k) => k != null && k > 0))].sort((a, b) => a - b);
+  let gap = null;
+  for (let i = 1; i < ks.length; i++) {
+    const g = Math.round((ks[i] - ks[i - 1]) * 100) / 100;
+    if (g >= 0.5 && (gap == null || g < gap)) gap = g;
+  }
+  if (gap != null) return gap;
+  if (/kettlebell/.test(eq)) return 4;
+  const top = Math.max(0, ...ks);
+  if (/dumbbell/.test(eq)) return top < 10 ? 1 : 2;
+  return 2.5;
+}
+
+// The next working kg, or null to leave the plan alone.
+//   target:     today's target (toTarget)
+//   last:       last time's working sets [{ kg, reps, rir }], set order
+//   lastTarget: the target those sets were done against (falls back to today's)
+//   opts:       { name, step, deload, useRir }
+export function progressKg(target, last, lastTarget, opts = {}) {
+  const { name = "", step = 2.5, deload = false, useRir = true } = opts;
+  if (assisted(name)) return null;
+  const sets = (last || []).map((s) => ({ kg: numOrNull(s.kg), reps: numOrNull(s.reps), rir: numOrNull(s.rir) }))
+    .filter((s) => s.kg != null && s.reps != null && s.reps > 0);
+  if (!sets.length) return null;
+  const W = Math.max(...sets.map((s) => s.kg));
+  // Lighter sets (a ramp, a drop) were done short of the limit: judge the work at the top weight.
+  const top = sets.filter((s) => s.kg === W);
+  const at = (raw) => Math.max(0, Math.round((W + raw * step) * 100) / 100);
+  const steps = (kg) => (kg - W) / step;
+
+  if (deload) return at(Math.round(steps(W * 0.9)));
+
+  const was = lastTarget && lastTarget.reps && lastTarget.reps.lo != null ? lastTarget : target;
+  const lo = was.reps.lo;
+  const hi = was.reps.hi;
+  if (lo == null) return W; // timed or AMRAP sets: keep the load
+  const short = top.some((s) => s.reps < lo);
+  const allTop = top.every((s) => s.reps >= hi);
+  const nowMid = mid(target.reps) ?? mid(was.reps);
+  const goal = rirRange(rirFor(target, 1));
+  const rated = useRir && !addedLoad(name) && goal && top.every((s) => s.rir != null);
+
+  let k;
+  if (rated) {
+    // What each set at the top weight was worth; the middle one, so one odd set doesn't swing it.
+    const worth = top.map((s) => W * effort(s.reps, Math.min(s.rir, 5))).sort((a, b) => a - b);
+    const m = worth.length % 2 ? worth[(worth.length - 1) / 2] : (worth[worth.length / 2 - 1] + worth[worth.length / 2]) / 2;
+    k = Math.round(steps(m / effort(nowMid, (goal.lo + goal.hi) / 2)));
+    k = Math.min(k, 2);
+  } else {
+    // A new rep range (8-10 → 6-8) moves the load the way Epley says; then the usual double progression.
+    const shift = addedLoad(name) ? 0 : Math.round(steps((W * effort(mid(was.reps), 2)) / effort(nowMid, 2)));
+    const most = top.filter((s) => s.reps < lo).length * 2 > top.length;
+    k = shift + (allTop ? 1 : most ? -1 : 0);
+  }
+  if (short) k = Math.min(k, 0);
+  return at(k);
+}
+
+// Today's target with its kg set from the log (see progressKg). d: { log, groups }; lib: the
+// exercise's library entry; sessionName: today's session; useRir: the client rates RIR.
+export function progressTarget(target, name, lib, d, sessionName, useRir = true, excludeInstance = null) {
+  if (lib && truthy(lib.bodyweight)) return target;
+  const perfs = performances(d.log, name, excludeInstance)
+    .filter((p) => !isDeload(p.sets[0] && p.sets[0].session_name));
+  const last = perfs[0];
+  if (!last) return target;
+  const sessionNo = numOrNull(last.sets[0].session);
+  const g = (d.groups || []).find((x) => x.session === sessionNo);
+  const row = g && g.items.find((r) => norm(r.exercise) === norm(name) || norm(r.exercise) === norm(last.sets[0].swapped_from));
+  const lastTarget = row ? toTarget(row) : null;
+  const loads = (d.log || []).filter((r) => norm(r.exercise) === norm(name) && r.set_type !== "W").map((r) => r.kg);
+  const kg = progressKg(target, last.sets, lastTarget, {
+    name,
+    step: loadStep(lib, loads),
+    deload: isDeload(sessionName),
+    useRir,
+  });
+  return kg == null ? target : { ...target, kg };
+}
+
 /* ---------- local data merge ---------- */
 
 const pick = (o, fields) => Object.fromEntries(fields.map((f) => [f, o[f] ?? ""]));
