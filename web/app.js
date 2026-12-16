@@ -47,6 +47,10 @@ function data() {
 const libFor = (d, name) => d.exercises[L.norm(name)] || { exercise: name };
 const cur = () => S.active.exercises[S.active.idx];
 
+// The plan's target with its kg moved on from what was logged last time (L.progressTarget).
+const targetFor = (d, name, target, sessionName) =>
+  L.progressTarget(target, name, libFor(d, name), d, sessionName, L.truthy(d.client.show_rir), S.active && S.active.instance_id);
+
 function saveActive() {
   if (S.active) api.LS.set(activeKey(), S.active);
 }
@@ -200,7 +204,7 @@ function viewHome(d) {
   const done = L.finishedNumbers(d.sessions);
   const activeGroup = S.active && groups.find((x) => x.session === S.active.session);
   const g = activeGroup || groups.find((x) => x.session === S.pick) || next || groups[groups.length - 1];
-  const items = g.items.map((r) => ({ name: r.exercise, lib: libFor(d, r.exercise), target: L.toTarget(r) }));
+  const items = g.items.map((r) => ({ name: r.exercise, lib: libFor(d, r.exercise), target: targetFor(d, r.exercise, L.toTarget(r), g.name) }));
   const muscles = L.muscleSummary(items);
   // Timed at this client's own pace once they've finished a workout or two.
   const pace = L.paceRatio(d, groups, (n) => (libFor(d, n).per_side ? 2 : 1));
@@ -941,7 +945,7 @@ function startWorkout(n) {
     exercises: [],
   };
   S.active.exercises = g.items.map((r) => {
-    const target = L.toTarget(r);
+    const target = targetFor(d, r.exercise, L.toTarget(r), g.name);
     const sets = [];
     for (let i = 0; i < target.warmup; i++) sets.push(newSet("W"));
     for (let i = 0; i < target.sets; i++) sets.push(newSet("N"));
@@ -1274,8 +1278,8 @@ const A = {
           ex.plannedKg = ex.target.kg;
         }
         ex.name = name;
-        // The planned load was for the planned exercise; suggestions come from this one's history instead.
-        ex.target = { ...ex.target, kg: null };
+        // The planned load was for the planned exercise; this one's comes from its own log.
+        ex.target = targetFor(data(), name, { ...ex.target, kg: null }, S.active.session_name);
       }
       ex.sets.forEach((s) => Object.assign(s, { kg: "", reps: "", rir: "", prefilled: [] }));
       ex.showLast = false;

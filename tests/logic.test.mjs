@@ -543,3 +543,77 @@ test("swipeOpens keeps the button out past halfway or on a left flick", () => {
   assert.equal(L.swipeOpens(-20, -0.8, 88), true);
   assert.equal(L.swipeOpens(-80, 0.8, 88), false);
 });
+
+/* ---------- progression ---------- */
+
+const T = (o) => L.toTarget({ sets: 3, reps: "6-8", target_rir: "2", ...o });
+const sets = (...xs) => xs.map(([kg, reps, rir = ""]) => ({ kg, reps, rir }));
+
+test("progressKg holds the weight when a set fell under the range", () => {
+  // 60 × 6, 6, 5 at RIR 3, 3, 1 against 6-8 @3: today 6-8 @2 stays at 60, the 55 opener is ignored.
+  const last = sets([55, 6, 3], [60, 6, 3], [60, 6, 3], [60, 5, 1]);
+  assert.equal(L.progressKg(T({ target_kg: 57.5 }), last, T({ target_rir: "3" }), { step: 2.5 }), 60);
+  assert.equal(L.progressKg(T(), last, T({ target_rir: "3" }), { step: 2.5, useRir: false }), 60);
+});
+
+test("progressKg adds weight from reps and RIR to spare", () => {
+  assert.equal(L.progressKg(T(), sets([60, 8, 3], [60, 8, 3], [60, 8, 2]), T({ target_rir: "3" }), { step: 2.5 }), 62.5);
+  // Lots in the tank: up to two steps, never more.
+  assert.equal(L.progressKg(T(), sets([60, 8, 5], [60, 8, 5], [60, 8, 5]), T(), { step: 2.5 }), 65);
+  // Right on target: hold.
+  assert.equal(L.progressKg(T(), sets([60, 7, 2], [60, 7, 2], [60, 7, 2]), T(), { step: 2.5 }), 60);
+  // Ground out at RIR 0: back off.
+  assert.ok(L.progressKg(T(), sets([60, 7, 0], [60, 6, 0], [60, 6, 0]), T(), { step: 2.5 }) < 60);
+});
+
+test("progressKg without RIR is double progression", () => {
+  const o = { step: 2.5, useRir: false };
+  assert.equal(L.progressKg(T(), sets([60, 8], [60, 8], [60, 8]), T(), o), 62.5);
+  assert.equal(L.progressKg(T(), sets([60, 8], [60, 7], [60, 8]), T(), o), 60);
+  assert.equal(L.progressKg(T(), sets([60, 5], [60, 5], [60, 6]), T(), o), 57.5);
+  // Blank RIR on a set counts as not rated.
+  assert.equal(L.progressKg(T(), sets([60, 8, 3], [60, 8], [60, 8, 3]), T(), { step: 2.5 }), 62.5);
+});
+
+test("progressKg follows a new rep range and deloads", () => {
+  // 8-10 → 6-8 at the same effort: heavier.
+  assert.equal(L.progressKg(T(), sets([50, 9], [50, 9], [50, 9]), T({ reps: "8-10" }), { step: 2.5, useRir: false }), 52.5);
+  // Deload: 90% of the last normal week, on the step grid.
+  assert.equal(L.progressKg(T(), sets([60, 6, 3]), T(), { step: 2.5, deload: true }), 55);
+  // Assisted and empty logs leave the plan alone; added load ignores the rep-range maths.
+  assert.equal(L.progressKg(T(), sets([20, 8]), T(), { name: "Assisted Dip" }), null);
+  assert.equal(L.progressKg(T(), [], T()), null);
+  assert.equal(L.progressKg(T(), sets([5, 8, 4], [5, 8, 4]), T(), { name: "Weighted Pull-Up", step: 2.5 }), 7.5);
+});
+
+test("loadStep reads the equipment and the loads logged", () => {
+  assert.equal(L.loadStep({ equipment: "Barbell, bench" }, [55, 60]), 2.5);
+  assert.equal(L.loadStep({ equipment: "dumbbells" }, [10, 12.5, 12.5]), 2.5);
+  assert.equal(L.loadStep({ equipment: "dumbbells" }, [8]), 1);
+  assert.equal(L.loadStep({ equipment: "dumbbells" }, [16]), 2);
+  assert.equal(L.loadStep({ equipment: "cable" }, [16.75, 18.75]), 2);
+  assert.equal(L.loadStep({ equipment: "kettlebell" }, [16]), 4);
+  assert.equal(L.loadStep({ equipment: "machine" }, []), 2.5);
+});
+
+test("progressTarget uses the last normal session's log and target", () => {
+  const rows = [
+    { session: 1, session_name: "Week 1 · Push", exercise: "Bench", sets: 3, reps: "6-8", target_kg: 55, target_rir: "3" },
+    { session: 2, session_name: "Week 2 Deload · Push", exercise: "Bench", sets: 2, reps: "6-8", target_kg: 50, target_rir: "4+" },
+    { session: 3, session_name: "Week 3 · Push", exercise: "Bench", sets: 3, reps: "6-8", target_kg: 57.5, target_rir: "2" },
+  ];
+  const d = { groups: L.groupProgram(rows), log: [] };
+  const lib = { equipment: "barbell" };
+  const add = (inst, session, name, kg, reps, rir, n) =>
+    d.log.push({ instance_id: inst, date: `2026-12-0${session}`, session, session_name: name, exercise: "Bench", set_type: "N", set_no: n, kg, reps, rir });
+  // Nothing logged: the plan stands.
+  assert.equal(L.progressTarget(L.toTarget(rows[0]), "Bench", lib, d, rows[0].session_name).kg, 55);
+  [1, 2, 3].forEach((n) => add("a", 1, rows[0].session_name, 60, 8, "3", n));
+  add("b", 2, rows[1].session_name, 55, 6, "5", 1);
+  const t = L.progressTarget(L.toTarget(rows[2]), "Bench", lib, d, rows[2].session_name);
+  assert.equal(t.kg, 62.5); // from week 1's 60 × 8 @3, not the deload
+  // Today a deload: 90% of week 1.
+  assert.equal(L.progressTarget(L.toTarget(rows[1]), "Bench", lib, d, rows[1].session_name).kg, 55);
+  // Bodyweight moves are left alone.
+  assert.equal(L.progressTarget(L.toTarget(rows[2]), "Bench", { bodyweight: true }, d, rows[2].session_name).kg, 57.5);
+});

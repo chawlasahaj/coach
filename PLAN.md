@@ -14,7 +14,7 @@
 | Offline first | Every set is saved on the device the moment it's ticked and synced when there's signal. A workout survives closing the app. |
 | Sessions in order, not by weekday | A missed day doesn't skip anything. The plan waits for the client. |
 | RIR asked after each working set, in words | "How many more could you have done?" with 0 to 5+ buttons. Can be switched off per client (`show_rir`). |
-| Boxes come pre-filled | Set 1 starts at the coach's target load, otherwise last time's; each later set copies the set before it. The numbers look like real values, so ticking is usually all it takes. Tapping a box selects it, so typing replaces it. |
+| Boxes come pre-filled | Set 1 starts at a load set from last time's log (reps and RIR against the target), or the coach's target load before there's any; each later set copies the set before it. The numbers look like real values, so ticking is usually all it takes. Tapping a box selects it, so typing replaces it. |
 | No client data in this repo | The repo is public. |
 
 ## Phases
@@ -29,11 +29,11 @@
 - [x] **Exercise library and swaps:** pattern, equipment, coach's swaps and injury flags in the Exercises tab; a Swap button in the workout that filters by missing equipment and never offers a flagged movement.
 - [x] **From the first sessions:** effort nudges towards the target RIR, warm-up ramps, a target RIR per set, "log the rest" at finish, supersets shown before and during the workout, a live view for the coach, adding and swapping in any exercise, kg per hand, a time estimate that counts one-side exercises and learns each client's pace, sets pre-filled from the set before, and a check on reps over 50.
 - [x] **Progress and blocks:** a Progress screen (sets and kg per week, block weeks done, each exercise's last and best top set with an estimated 1RM trend, warm-ups left out unless asked), a per-device plain mode (names and numbers only), and `blockRows` + `tools/block.mjs` to write a periodised block (set ramp, RIR taper, deloads, peak weeks) into Program rows.
+- [x] **Automatic progression:** the next working load comes from the log (reps + RIR against the target with RIR on; double progression without), deloads at 90% of the last normal week, the coach's `target_kg` only until there's history.
 - [ ] **2 · Polish from real use:**
   - pull-to-refresh
   - better thumbnails for exercises without a video
 - [ ] **3 · Coach features:**
-  - suggest the next load with the double-progression rule (top of the range on every set → add the smallest increment)
   - the flags guard from the PT memo (warn when a flagged movement's load goes up)
   - a weekly summary
 
