@@ -336,9 +336,17 @@ function numbering(ex) {
 // Barbell warm-ups start at the empty bar.
 const barKg = (lib) => (L.splitList(lib.equipment).some((q) => L.norm(q) === "barbell") ? 20 : 0);
 
-// The pre-filled numbers for every set of an exercise (see L.prefills).
-function suggestions(ex, last, lib) {
-  return L.prefills(ex.target, ex.sets, last, !!lib.bodyweight, barKg(lib));
+// The pre-filled numbers for every set of an exercise (see L.prefills). After a ticked set
+// that was a struggle or clearly easy, the next set's numbers move (L.adjustNext).
+function suggestions(ex, last, lib, d = data()) {
+  const loads = d.log.filter((r) => L.norm(r.exercise) === L.norm(ex.name) && r.set_type !== "W").map((r) => r.kg);
+  const opts = {
+    step: L.loadStep(lib, loads),
+    name: ex.name,
+    useRir: L.truthy(d.client.show_rir),
+    unit: L.repsUnit(ex.name, lib, ex.target),
+  };
+  return L.prefills(ex.target, ex.sets, last, !!lib.bodyweight, barKg(lib), opts);
 }
 
 // A box's value: what was typed, else its pre-fill, marked data-pre so the two can be told
@@ -354,7 +362,7 @@ function viewWorkout(d) {
   const showRir = d.client.show_rir;
   const last = L.lastPerformance(d.log, ex.name, a.instance_id);
   const nums = numbering(ex);
-  const sugg = suggestions(ex, last, lib);
+  const sugg = suggestions(ex, last, lib, d);
   const working = ex.sets.filter((s) => s.type === "N");
   const doneN = working.filter((s) => s.done).length;
   const wCount = ex.sets.length - working.length;
@@ -365,7 +373,10 @@ function viewWorkout(d) {
       ? `All ${working.length} sets done`
       : `Set ${doneN + 1} of ${working.length}`;
   const rest = restInfo();
-  const nudge = showRir && !plain() ? L.rirNudge(ex.target, ex.sets, last, bw) : null;
+  // The next set to do, when its numbers moved after the last one.
+  const nextAdj = ex.sets.map((s, i) => (s.type === "N" && !s.done ? sugg[i] : null)).find(Boolean);
+  const moved = nextAdj && nextAdj.adjusted ? nextAdj : null;
+  const nudge = plain() ? null : showRir ? L.rirNudge(ex.target, ex.sets, last, bw, moved) : moved ? L.adjustNote(moved, bw) : null;
   const grid = `grid${bw ? " no-kg" : ""}${showRir ? "" : " no-rir"}`;
 
   const strip = a.exercises
@@ -410,6 +421,9 @@ function viewWorkout(d) {
         const p = last && last.sets[nums[i] - 1];
         col = p ? L.setText(p, bw) : "—";
         muted = !p;
+      } else if (sg.adjusted && !s.done) {
+        // Moved after the set before: show what this set is now aiming for.
+        col = `${sg.adjusted < 0 ? "↓" : "↑"} ${L.setText({ kg: sg.kg, reps: sg.reps }, bw)}`;
       } else {
         col = L.targetText(ex.target, bw);
         muted = col === "No target";
@@ -1051,7 +1065,7 @@ function startRest(sec) {
 function valuesFor(ex, si, d) {
   const lib = libFor(d, ex.name);
   const bw = !!lib.bodyweight;
-  const sg = suggestions(ex, L.lastPerformance(d.log, ex.name, S.active.instance_id), lib)[si];
+  const sg = suggestions(ex, L.lastPerformance(d.log, ex.name, S.active.instance_id), lib, d)[si];
   const s = ex.sets[si];
   return { kg: bw ? "" : s.kg !== "" ? s.kg : sg.kg, reps: s.reps !== "" ? s.reps : sg.reps, bw };
 }
@@ -1391,7 +1405,11 @@ const A = {
     // The same line sits under the set count, but that can be scrolled out of view by now.
     if (s.done && s.type === "N" && s.rir !== "" && !plain()) {
       const d = data();
-      const n = L.rirNudge(ex.target, ex.sets, L.lastPerformance(d.log, ex.name, S.active.instance_id), !!libFor(d, ex.name).bodyweight);
+      const lib = libFor(d, ex.name);
+      const last = L.lastPerformance(d.log, ex.name, S.active.instance_id);
+      const sugg = suggestions(ex, last, lib, d);
+      const next = ex.sets.map((x, i) => (x.type === "N" && !x.done ? sugg[i] : null)).find(Boolean);
+      const n = L.rirNudge(ex.target, ex.sets, last, !!lib.bodyweight, next && next.adjusted ? next : null);
       if (n) toast(n.text, 4000);
     }
   },
@@ -1709,7 +1727,7 @@ function refreshPrefills() {
   if (S.view !== "workout" || !S.active) return;
   const d = data();
   const ex = cur();
-  const sugg = suggestions(ex, L.lastPerformance(d.log, ex.name, S.active.instance_id), libFor(d, ex.name));
+  const sugg = suggestions(ex, L.lastPerformance(d.log, ex.name, S.active.instance_id), libFor(d, ex.name), d);
   $app.querySelectorAll("input.cell[data-si]").forEach((el) => {
     const si = Number(el.dataset.si);
     const s = ex.sets[si];

@@ -82,8 +82,10 @@ async function run(name, device) {
   check((await page.textContent(".nudge")).includes("Right on target"), "effort nudge confirms an on-target set");
   await page.click('.cell.rir[data-si="1"]');
   await page.click('.rirbtn[data-v="4"]');
-  check((await page.textContent(".nudge")).includes("Next set, add 1–2 reps"), "an easy set nudges for more reps (coach set the load)");
-  check((await page.textContent("#toast")).includes("Next set, add 1–2 reps"), "the nudge also pops up, in case the line is scrolled away");
+  check((await page.textContent(".nudge")).includes("That set was easy. Next set: 12 kg × 12."), "an easy set makes the next one harder");
+  check((await page.textContent("#toast")).includes("Next set: 12 kg × 12"), "the nudge also pops up, in case the line is scrolled away");
+  check((await box(2, "reps").inputValue()) === "12" && (await pre(2, "reps")), "and set 2 is pre-filled with it, still a suggestion");
+  check((await page.locator(".srow").nth(2).textContent()).includes("↑"), "the target column marks the change");
   await page.click('.cell.rir[data-si="1"]');
   await page.click('.rirbtn[data-v="2"]');
   check((await box(2, "kg").inputValue()) === "12" && (await box(2, "reps").inputValue()) === "11", "after the tick, set 2 shows what set 1 was logged at");
