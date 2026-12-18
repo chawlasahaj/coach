@@ -82,6 +82,7 @@ Use one row per exercise per session.
 | `sets` | Number of working sets. |
 | `reps` | `8-10`, `12`, or text like `30s`. Holds and carries take a plain number of seconds or metres (`30`). The app knows them by name (plank, hold, hang, stretch, wall sit) or the `carry` pattern. On anything else, a client logging over 50 reps is asked to check the number. |
 | `target_kg` | Optional. The starting load until the client has logged this exercise. After that the app sets the load from the last normal (non-deload) session: with RIR, from reps + RIR against today's target reps and RIR; without, double progression (every set at the top of the range adds a step, most sets under the bottom takes one off). A set under the range never adds weight, and a session named `Deload` gets 90% of the last normal week. Every later set starts with what the client did on the set before, so most sets are just a tick. |
+| `lock_kg` | Tick it to keep `target_kg` exactly as written that day, whatever the log says. Use it for a load you've chosen on purpose, like a rehab or technique week. The client can still nudge it set to set. |
 | `target_rir` | Optional, e.g. `2` or `1-2`. For a top set and back-offs, give one per set: `1, 2, 3, 3`. After each set the app tells the client if they stopped short of it. |
 | `rest_sec` | Rest timer after each set. Defaults to 90. `0` makes a superset with the next exercise: both show a "Superset with …" link, and the timer uses the second one's rest (so it still runs if they do straight sets). |
 | `warmup_sets` | Warm-up rows added at the top. Defaults to 0. They ramp up towards the first working set (e.g. 40% × 10, 60% × 5, 80% × 3), never under the 20 kg bar on barbell lifts. |
@@ -127,7 +128,8 @@ The body diagram knows these muscles: Chest, Front Delts, Side Delts, Rear Delts
 
 - **Live:** open the client's link on your own phone while they train. Home shows "Workout in progress"; tap it to watch each set as they tick it (it refreshes every 15 seconds). It's read-only, so don't press Start Workout there.
 - **Log tab:** every set they tick (kg, reps, RIR), written as they go. A set they remove (swipe it left and tap Delete, or tap its number) or untick (its own box, or the top box once every set is ticked) comes off the Log too, and Undo puts it back.
-- **Sessions tab:** one row per finished workout, with its duration and their notes.
+- **Sessions tab:** one row per finished workout, with its duration and their notes. If a client turns on **It hurt** in an exercise's Note, its line reads `Exercise (pain)`, and that exercise's load doesn't go up next time.
+- **Forgotten workouts:** when a client comes back to a workout with nothing ticked for 3 hours, the app asks whether to save it, keep going or discard it. Saving ends it at the last ticked set, so the duration stays right.
 - **Email when someone finishes:** put your address in Settings → `notify_email`.
 - **Progress screen (chart button on Home):** sets and kg lifted per week, which block weeks are done, and each exercise's last and best top set with an estimated 1RM trend. Warm-ups are left out unless you tap the chip.
 - **Plain mode:** a switch at the bottom of Progress hides coach notes, how-to cues and effort tips on that device, for people who want names and numbers only.

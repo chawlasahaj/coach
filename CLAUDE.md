@@ -36,7 +36,7 @@ tests/                logic and Apps Script unit tests, Playwright end-to-end
   - Sessions run in order by number, not weekday. A client's next session is the lowest one not finished.
   - `rest_sec` 0 makes a superset with the next exercise.
   - `target_rir` takes `2`, `1-2`, or one value per set (`1, 2, 3, 3`).
-  - `target_kg` is only the starting load: once an exercise is logged, the app sets the next load from the log (`progressTarget` in `web/logic.js`). Put `Deload` in a deload session's name so it gets 90% of the last normal week.
+  - `target_kg` is only the starting load: once an exercise is logged, the app sets the next load from the log (`progressTarget` in `web/logic.js`). Put `Deload` in a deload session's name so it gets 90% of the last normal week. Two things stop it going up: a ticked `lock_kg` keeps `target_kg` as written, and an `Exercise (pain)` line in last time's Sessions note holds the load.
   - `reps` and `target_rir` are text columns so Sheets doesn't turn `8-10` into a date. Check that they read back unchanged.
   - Exercise names must match the Exercises tab exactly.
   - Notes are short, second person, and shown to the client.

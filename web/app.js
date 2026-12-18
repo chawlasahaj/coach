@@ -27,6 +27,7 @@ const S = {
   watch: null, // instance_id of a workout in progress elsewhere, shown read-only
   undo: null, // how an exercise's sets were before a delete or tick-all, while Undo is on screen
   warm: false, // count warm-up sets on the Progress screen
+  staleOk: null, // instance_id of a forgotten workout the client chose to keep going with
 };
 
 // Plain mode: names and numbers only, no coach notes, cues or effort nudges. Kept per device.
@@ -106,6 +107,7 @@ async function init() {
   S.active = saved && saved.instance_id && Array.isArray(saved.exercises) && saved.exercises.length ? saved : null;
   dropIfClosed();
   S.view = S.boot ? (S.active ? "workout" : "home") : "loading";
+  if (S.boot) checkStale();
   render();
   if (S.view === "workout") wake();
   await refresh();
@@ -132,7 +134,13 @@ async function refresh() {
     render();
     return;
   }
-  if (S.view === "loading" || S.view === "error") S.view = S.active ? "workout" : "home";
+  if (S.view === "loading" || S.view === "error") {
+    S.view = S.active ? "workout" : "home";
+    if (checkStale()) {
+      render();
+      return;
+    }
+  }
   // Never re-render under someone typing a set, unless the workout itself has gone.
   if (dropIfClosed() || S.view === "home" || S.view === "history" || S.view === "progress" || S.view === "watch") render();
 }
@@ -378,6 +386,10 @@ function viewWorkout(d) {
   const moved = nextAdj && nextAdj.adjusted ? nextAdj : null;
   const nudge = plain() ? null : showRir ? L.rirNudge(ex.target, ex.sets, last, bw, moved) : moved ? L.adjustNote(moved, bw) : null;
   const grid = `grid${bw ? " no-kg" : ""}${showRir ? "" : " no-rir"}`;
+  // Last time they marked this one as painful, so today's load doesn't go up (L.progressTarget).
+  const held = !nudge && !plain() && ex.target.held === "pain" && !doneN
+    ? "You noted pain on this last time, so the weight doesn't go up today."
+    : "";
 
   const strip = a.exercises
     .map((e, i) => {
@@ -465,6 +477,7 @@ function viewWorkout(d) {
     <h1 class="extitle">${esc(ex.name)}</h1>
     <p class="setlabel">${label}</p>
     ${nudge ? `<p class="nudge ${nudge.tone}" role="status">${esc(nudge.text)}</p>` : ""}
+    ${held ? `<p class="nudge hold" role="status">${esc(held)}</p>` : ""}
     ${ex.swappedFrom ? `<button class="swapnote" data-a="swap">${icon("swap", 16)}<span>Instead of ${esc(ex.swappedFrom)}</span></button>` : ""}
     ${superset}
     ${ex.target.note && !plain() ? `<div class="callout small">${esc(ex.target.note)}</div>` : ""}
@@ -473,7 +486,7 @@ function viewWorkout(d) {
       <button class="pill" data-a="info">${icon("info", 18)}<span>Info</span></button>
       <button class="pill" data-a="warmup">${wCount ? `<span class="count">${wCount}</span>` : icon("warm", 18)}<span>Warm Up</span></button>
       <button class="pill${ex.swappedFrom ? " has" : ""}" data-a="swap">${icon("swap", 18)}<span>Swap</span></button>
-      <button class="pill${ex.note ? " has" : ""}" data-a="note">${icon("note", 18)}<span>Note</span></button>
+      <button class="pill${ex.note || ex.pain ? " has" : ""}" data-a="note">${icon("note", 18)}<span>Note</span></button>
     </div>
     <div class="table">
       <div class="shead ${grid}">
@@ -497,6 +510,9 @@ function viewWorkout(d) {
   </footer>`;
 }
 
+// A forgotten workout ends at its last ticked set, not days later when it's finally closed.
+const endOf = (a) => (L.isStale(a, Date.now()) ? Date.parse(L.lastActivity(a)) : Date.now());
+
 function summarize(a) {
   let sets = 0;
   let volume = 0;
@@ -509,7 +525,7 @@ function summarize(a) {
     for (const s of done) volume += (L.numOrNull(s.kg) || 0) * (L.numOrNull(s.reps) || 0);
     if (done.length) lines.push({ name: e.name, sets: done });
   }
-  const minutes = Math.max(1, Math.round((Date.now() - Date.parse(a.started_at)) / 60000));
+  const minutes = Math.max(1, Math.round((endOf(a) - Date.parse(a.started_at)) / 60000));
   return { sets, volume: Math.round(volume), unticked, lines, minutes };
 }
 
@@ -679,6 +695,20 @@ function viewProgress(d) {
 const RIR_LABELS = ["No more", "1 more", "2 more", "3 more", "4 more", "Easy"];
 
 const SHEETS = {
+  stale() {
+    const a = S.active;
+    const n = a.exercises.reduce((k, e) => k + e.sets.filter((s) => s.done && s.type === "N").length, 0);
+    return `<h2 class="sh-title">Finish your last workout?</h2>
+      <p class="sh-sub">${esc(a.session_name)} from ${esc(L.fmtDay(a.date))} is still open.</p>
+      ${n
+        ? `<p class="sh-p">You ticked ${plural(n, "set")}. Saving finishes it at your last ticked set.</p>
+           <button class="btn btn-primary" data-a="staleSave">Save it</button>
+           <button class="btn btn-secondary" data-a="staleKeep">Keep going</button>
+           <button class="btn btn-ghost danger" data-a="discardYes">Discard it</button>`
+        : `<p class="sh-p">Nothing was ticked, so there's nothing to save.</p>
+           <button class="btn btn-primary" data-a="discardYes">Discard it</button>
+           <button class="btn btn-secondary" data-a="staleKeep">Keep going</button>`}`;
+  },
   pick() {
     const d = data();
     const next = L.nextSession(d.groups, d.sessions);
@@ -747,7 +777,11 @@ const SHEETS = {
     const ex = cur();
     return `<h2 class="sh-title">Note for your coach</h2>
       <p class="sh-sub">${esc(ex.name)}</p>
-      <textarea class="ta" data-f="exnote" rows="4" maxlength="1000" placeholder="How did it feel? Any pain, or anything to change?">${esc(ex.note)}</textarea>
+      <button class="setting" data-a="togglePain" aria-pressed="${!!ex.pain}">
+        <span><b>It hurt</b><small>Your coach sees it, and the weight won't go up next time.</small></span>
+        <span class="switch${ex.pain ? " on" : ""}"></span>
+      </button>
+      <textarea class="ta" data-f="exnote" rows="4" maxlength="1000" placeholder="How did it feel? Anything to change?">${esc(ex.note)}</textarea>
       <button class="btn btn-primary" data-a="closeSheet">Done</button>`;
   },
   rest() {
@@ -882,8 +916,22 @@ function openSheet(sheet) {
 }
 
 function closeSheet() {
+  keepStale();
   S.sheet = null;
   renderSheet();
+}
+
+// Closing the forgotten-workout question without picking means carry on with it.
+function keepStale() {
+  if (S.sheet && S.sheet.type === "stale" && S.active) S.staleOk = S.active.instance_id;
+}
+
+// A workout left open for hours with nothing ticked: ask to save it at its last set (or discard).
+function checkStale() {
+  if (!S.active || S.sheet || S.staleOk === S.active.instance_id || !L.isStale(S.active, Date.now())) return false;
+  S.view = "home";
+  S.sheet = { type: "stale" };
+  return true;
 }
 
 /* ---------- render ---------- */
@@ -1263,6 +1311,25 @@ const A = {
   note() {
     openSheet({ type: "note" });
   },
+  togglePain() {
+    const ex = cur();
+    ex.pain = !ex.pain;
+    saveActive();
+    renderSheet();
+  },
+  staleSave() {
+    S.sheet = null;
+    S.finishNote = "";
+    A.finishSave();
+  },
+  staleKeep() {
+    keepStale();
+    S.sheet = null;
+    S.view = "workout";
+    render();
+    centerTile();
+    wake();
+  },
   swap() {
     openSheet({ type: "swap", missing: [] });
   },
@@ -1519,8 +1586,8 @@ const A = {
       if (ops.length) api.enqueue(S.token, ops);
     });
     const sum = summarize(a);
-    const exNotes = a.exercises.filter((e) => e.note.trim()).map((e) => `${e.name}: ${e.note.trim()}`);
-    const finished = new Date();
+    const exNotes = a.exercises.map((e) => L.exerciseNoteLine(e.name, e.note, e.pain)).filter(Boolean);
+    const finished = new Date(endOf(a));
     api.enqueue(S.token, {
       type: "finish",
       instance_id: a.instance_id,
@@ -1564,6 +1631,7 @@ const A = {
     api.flush(S.token);
   },
   closeSheet() {
+    keepStale();
     S.sheet = null;
     // Sheets can change the workout (a note, say), so redraw what's underneath.
     render();
@@ -1781,6 +1849,10 @@ document.addEventListener("error", (e) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     saveActive();
+    return;
+  }
+  if ((S.view === "workout" || S.view === "home") && checkStale()) {
+    render();
     return;
   }
   wake();

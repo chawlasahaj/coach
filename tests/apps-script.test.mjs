@@ -32,6 +32,7 @@ test("setup builds every tab and a working test client", () => {
   assert.equal(res.client.show_rir, true);
   assert.equal(res.program.length, 8);
   assert.equal(res.program[0].reps, "10-12");
+  assert.ok("lock_kg" in res.program[0]);
   assert.equal(res.exercises.length, 4);
   assert.deepEqual(res.log, []);
 });

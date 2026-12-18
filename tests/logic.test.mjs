@@ -716,3 +716,60 @@ test("progressTarget uses the last normal session's log and target", () => {
   // Bodyweight moves are left alone.
   assert.equal(L.progressTarget(L.toTarget(rows[2]), "Bench", { bodyweight: true }, d, rows[2].session_name).kg, 57.5);
 });
+
+test("a locked target_kg wins over the log; without a kg the lock does nothing", () => {
+  const rows = [
+    { session: 1, session_name: "Week 1 · Push", exercise: "Bench", sets: 3, reps: "6-8", target_kg: 55, target_rir: "3" },
+    { session: 2, session_name: "Week 2 · Push", exercise: "Bench", sets: 3, reps: "6-8", target_kg: 50, target_rir: "3", lock_kg: true },
+    { session: 3, session_name: "Week 3 · Push", exercise: "Bench", sets: 3, reps: "6-8", target_kg: "", target_rir: "3", lock_kg: "TRUE" },
+  ];
+  const d = { groups: L.groupProgram(rows), log: [] };
+  [1, 2, 3].forEach((n) => d.log.push({ instance_id: "a", date: "2026-12-01", session: 1, session_name: rows[0].session_name, exercise: "Bench", set_type: "N", set_no: n, kg: 60, reps: 8, rir: "3" }));
+  const locked = L.progressTarget(L.toTarget(rows[1]), "Bench", { equipment: "barbell" }, d, rows[1].session_name);
+  assert.equal(locked.kg, 50);
+  assert.equal(locked.held, "coach");
+  assert.equal(L.toTarget(rows[2]).lock, false);
+  assert.equal(L.progressTarget(L.toTarget(rows[2]), "Bench", { equipment: "barbell" }, d, rows[2].session_name).kg, 62.5);
+});
+
+test("a pain mark on last time's session holds the load", () => {
+  const rows = [
+    { session: 1, session_name: "Week 1 · Legs", exercise: "Leg Curl", sets: 3, reps: "10-12", target_kg: 40, target_rir: "3" },
+    { session: 2, session_name: "Week 2 · Legs", exercise: "Leg Curl", sets: 3, reps: "10-12", target_kg: 40, target_rir: "3" },
+  ];
+  const d = { groups: L.groupProgram(rows), log: [], sessions: [] };
+  [1, 2, 3].forEach((n) => d.log.push({ instance_id: "a", date: "2026-12-01", session: 1, session_name: rows[0].session_name, exercise: "Leg Curl", set_type: "N", set_no: n, kg: 40, reps: 12, rir: "5" }));
+  const lib = { equipment: "machine" };
+  // Easy last time: it goes up.
+  assert.ok(L.progressTarget(L.toTarget(rows[1]), "Leg Curl", lib, d, rows[1].session_name).kg > 40);
+  d.sessions.push({ instance_id: "a", finished_at: "2026-12-01T01:00:00Z", note: "Felt good overall\nLeg Curl (pain): knee again\nRow: fine" });
+  const t = L.progressTarget(L.toTarget(rows[1]), "Leg Curl", lib, d, rows[1].session_name);
+  assert.equal(t.kg, 40);
+  assert.equal(t.held, "pain");
+  // A plain note, or pain on another exercise, doesn't hold it.
+  d.sessions[0].note = "Leg Curl: knee pain\nRow (pain)";
+  assert.ok(L.progressTarget(L.toTarget(rows[1]), "Leg Curl", lib, d, rows[1].session_name).kg > 40);
+});
+
+test("exercise note lines carry the pain mark and read back", () => {
+  assert.equal(L.exerciseNoteLine("Row", "  ", false), "");
+  assert.equal(L.exerciseNoteLine("Row", "ok", false), "Row: ok");
+  assert.equal(L.exerciseNoteLine("Row", "", true), "Row (pain)");
+  assert.equal(L.exerciseNoteLine("DB Press (neutral grip)", "elbow", true), "DB Press (neutral grip) (pain): elbow");
+  assert.ok(L.painNoted("x\nDB Press (neutral grip) (pain): elbow", "db press (neutral grip)"));
+  assert.ok(L.painNoted("Row (pain)", "Row"));
+  assert.ok(!L.painNoted("Rowing (pain)", "Row"));
+  assert.ok(!L.painNoted("", "Row"));
+});
+
+test("a workout is stale after 3 hours with nothing ticked", () => {
+  const a = {
+    started_at: "2026-11-27T05:36:00.000Z",
+    exercises: [{ sets: [{ done: true, at: "2026-11-27T06:10:00.000Z" }, { done: false, at: "" }] }, { sets: [{ done: true, at: "2026-11-27T06:20:00.000Z" }] }],
+  };
+  assert.equal(L.lastActivity(a), "2026-11-27T06:20:00.000Z");
+  assert.equal(L.isStale(a, Date.parse("2026-11-27T09:00:00Z")), false);
+  assert.equal(L.isStale(a, Date.parse("2026-11-27T09:21:00Z")), true);
+  assert.equal(L.lastActivity({ started_at: "2026-11-27T05:36:00.000Z", exercises: [] }), "2026-11-27T05:36:00.000Z");
+  assert.equal(L.isStale(null), false);
+});
