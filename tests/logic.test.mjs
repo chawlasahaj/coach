@@ -135,6 +135,79 @@ test("prefills pass reps down on bodyweight work, holds and carries", () => {
   assert.deepEqual(show(L.prefills(carry, [typed("", "40"), blank()], null, false)), ["16x30", "16x40"]);
 });
 
+const ticked = (kg, reps, rir = "") => ({ type: "N", kg: String(kg), reps: String(reps), rir: String(rir), done: true });
+
+test("adjustNext: a hard set makes the next one lighter or shorter, an easy one heavier", () => {
+  const t = L.toTarget({ sets: 3, reps: "8-10", target_kg: 26, target_rir: "3" });
+  const opts = { step: 2, name: "Seated Dumbbell Press" };
+  const next = (done) => L.adjustNext(t, done, 2, opts);
+  // 26 × 6 at RIR 2 (8-10 at RIR 3 planned): 26 is worth about 5 reps at RIR 3, so one step down to reach 8.
+  assert.deepEqual(next({ kg: 26, reps: 6, rir: 2 }), { kg: "24", reps: "8", adjusted: -1 });
+  // 26 × 6 at RIR 0: two steps down.
+  assert.deepEqual(next({ kg: 26, reps: 6, rir: 0 }), { kg: "22", reps: "8", adjusted: -1 });
+  // In the range but RIR 1 against 3: the weight still makes 8 at RIR 3, so fewer reps, same weight.
+  assert.deepEqual(next({ kg: 26, reps: 10, rir: 1 }), { kg: "26", reps: "8", adjusted: -1 });
+  // A little off target is left alone: the next set copies as usual.
+  assert.equal(next({ kg: 26, reps: 8, rir: 2 }), null);
+  assert.equal(next({ kg: 26, reps: 10, rir: 4 }), null);
+  // Clearly easy: one step up, with the reps that weight should give.
+  assert.deepEqual(next({ kg: 26, reps: 10, rir: 5 }), { kg: "28", reps: "8", adjusted: 1 });
+  // Easy but only just past the range: same weight, top of the range.
+  assert.deepEqual(next({ kg: 26, reps: 8, rir: 5 }), { kg: "26", reps: "10", adjusted: 1 });
+  // Never more than a fifth off in one go, and always at least a step.
+  assert.deepEqual(L.adjustNext(L.toTarget({ reps: "12-15", target_rir: "3" }), { kg: 5, reps: 6, rir: 3 }, 2, { step: 2 }), { kg: "3", reps: "12", adjusted: -1 });
+  assert.deepEqual(L.adjustNext(L.toTarget({ reps: "6-8", target_rir: "2" }), { kg: 100, reps: 1, rir: 0 }, 2, { step: 2.5 }), { kg: "80", reps: "6", adjusted: -1 });
+});
+
+test("adjustNext without RIR, on bodyweight, assisted, added load and timed sets", () => {
+  const t = L.toTarget({ reps: "10-12", target_rir: "2" });
+  // No RIR (the client doesn't rate it, or skipped it): reps decide, one step either way.
+  assert.deepEqual(L.adjustNext(t, { kg: 40, reps: 8, rir: "" }, 2, { step: 2.5 }), { kg: "37.5", reps: "10", adjusted: -1 });
+  assert.deepEqual(L.adjustNext(t, { kg: 40, reps: 8, rir: 1 }, 2, { step: 2.5, useRir: false }), { kg: "37.5", reps: "10", adjusted: -1 });
+  assert.deepEqual(L.adjustNext(t, { kg: 40, reps: 14, rir: "" }, 2, { step: 2.5 }), { kg: "42.5", reps: "10", adjusted: 1 });
+  assert.equal(L.adjustNext(t, { kg: 40, reps: 13, rir: "" }, 2, { step: 2.5 }), null);
+  // Bodyweight: reps only.
+  assert.deepEqual(L.adjustNext(t, { kg: "", reps: 7, rir: 0 }, 2, { bodyweight: true }), { kg: "", reps: "5", adjusted: -1 });
+  assert.deepEqual(L.adjustNext(t, { kg: "", reps: 7, rir: "" }, 2, { bodyweight: true }), { kg: "", reps: "7", adjusted: -1 });
+  // Assisted: less help is harder, so the kg stays and the reps move.
+  assert.deepEqual(L.adjustNext(t, { kg: 30, reps: 7, rir: 0 }, 2, { name: "Assisted Pull-Up" }), { kg: "30", reps: "5", adjusted: -1 });
+  assert.equal(L.adjustNext(t, { kg: 30, reps: 7, rir: "" }, 2, { name: "Assisted Pull-Up" }), null);
+  // Added load: a step at a time.
+  assert.deepEqual(L.adjustNext(L.toTarget({ reps: "6-8", target_rir: "2" }), { kg: 5, reps: 4, rir: 0 }, 2, { step: 2.5, name: "Weighted Pull-Up" }), { kg: "2.5", reps: "6", adjusted: -1 });
+  // Seconds and metres, and sets with no rep range, are left alone.
+  assert.equal(L.adjustNext(L.toTarget({ reps: "60" }), { kg: "", reps: 40 }, 2, { unit: "sec", bodyweight: true }), null);
+  assert.equal(L.adjustNext(L.toTarget({ reps: "" }), { kg: 20, reps: 3 }, 2, {}), null);
+  // A list of RIRs: the next set's own target counts.
+  assert.equal(L.adjustNext(L.toTarget({ reps: "6-8", target_rir: "0, 2" }), { kg: 60, reps: 6, rir: 0 }, 2, {}), null);
+  assert.deepEqual(L.adjustNext(L.toTarget({ reps: "6-8", target_rir: "2, 2" }), { kg: 60, reps: 5, rir: 0 }, 2, {}), { kg: "55", reps: "6", adjusted: -1 });
+});
+
+test("prefills move the sets after a hard one, and what's typed still wins", () => {
+  const t = L.toTarget({ sets: 3, reps: "8-10", target_kg: 26, target_rir: "3" });
+  const opts = { step: 2, name: "Seated Dumbbell Press" };
+  const sets = [ticked(26, 6, 2), blank(), blank()];
+  const p = L.prefills(t, sets, null, false, 0, opts);
+  assert.deepEqual(show(p), ["26x8", "24x8", "24x8"]);
+  assert.equal(p[1].adjusted, -1);
+  assert.equal(p[2].adjusted, undefined);
+  // Typed over: the typed numbers carry on down.
+  assert.deepEqual(show(L.prefills(t, [ticked(26, 6, 2), typed("26", "7"), blank()], null, false, 0, opts)), ["26x8", "24x8", "26x7"]);
+  // Not ticked yet, or no opts: the usual copy.
+  assert.deepEqual(show(L.prefills(t, [typed("26", "6"), blank(), blank()], null, false, 0, opts)), ["26x8", "26x6", "26x6"]);
+  assert.deepEqual(show(L.prefills(t, sets, null, false)), ["26x8", "26x6", "26x6"]);
+  // Today's Push B: 26 × 6 at RIR 2, 24 × 8 at RIR 2 (fine), then a 26 × 6 at RIR 0 typed over: set 4 drops to 22.
+  const four = L.toTarget({ sets: 4, reps: "8-10", target_kg: 26, target_rir: "3" });
+  assert.deepEqual(show(L.prefills(four, [ticked(26, 6, 2), ticked(24, 8, 2), ticked(26, 6, 0), blank()], null, false, 0, opts)).slice(3), ["22x8"]);
+});
+
+test("rirNudge says what the next set is when it moved", () => {
+  const t = L.toTarget({ sets: 3, reps: "8-10", target_rir: "3" });
+  const next = { kg: "24", reps: "8", adjusted: -1 };
+  assert.deepEqual(L.rirNudge(t, [ticked(26, 6, 2), blank()], null, false, next), { tone: "hold", text: "That set was hard. Next set: 24 kg × 8." });
+  assert.equal(L.rirNudge(t, [ticked(26, 10, 5), blank()], null, false, { kg: "28", reps: "10", adjusted: 1 }).text, "That set was easy. Next set: 28 kg × 10.");
+  assert.deepEqual(L.adjustNote({ kg: "", reps: "5", adjusted: -1 }, true), { tone: "hold", text: "That set was hard. Next set: 5 reps." });
+});
+
 test("repsUnit tells reps from seconds and metres", () => {
   const t = (reps) => L.toTarget({ reps });
   assert.equal(L.repsUnit("Goblet Squat", { pattern: "squat" }, t("10-12")), "reps");
@@ -308,45 +381,71 @@ test("muscleSummary counts primary muscles by sets", () => {
 
 test("estimateMinutes is sensible", () => {
   const t = L.toTarget({ sets: 3, rest_sec: 90 });
-  // Per exercise: 90 s to move and set up + 3 sets × (60 s work + 90 s rest) = 540 s.
-  assert.equal(L.estimateMinutes([t, t, t, t]), 36);
-  assert.equal(L.estimateMinutes([{ target: t, sides: 1 }]), 9);
+  // Per exercise: 105 s to get there and set up + 3 × 35 s work + 2 rests of 90 s = 390 s.
+  assert.equal(L.estimateMinutes([t, t, t, t]), 26);
+  assert.equal(L.estimateMinutes([{ target: t, sides: 1 }]), 7);
   // One side at a time: twice the work, the same rest.
-  assert.equal(L.estimateMinutes([{ target: t, sides: 2 }]), 12);
-  // A superset's first exercise has no rest of its own.
+  assert.equal(L.estimateMinutes([{ target: t, sides: 2 }]), 8);
+  // A superset's first exercise has no rest of its own (and nothing is under 5 minutes).
   assert.equal(L.estimateMinutes([L.toTarget({ sets: 3, rest_sec: 0 })]), 5);
+  // Warm-ups add 2 minutes each.
+  assert.equal(L.estimateMinutes([L.toTarget({ sets: 3, rest_sec: 90, warmup_sets: 1 }), t, t, t]), 28);
   // At a client's own pace.
-  assert.equal(L.estimateMinutes([t, t, t, t], 1.25), 45);
+  assert.equal(L.estimateMinutes([t, t, t, t], 1.25), 33);
 });
 
-test("paceRatio compares real workouts with the model", () => {
-  // A real session, as logged: 54 minutes against about 45 modelled.
-  const program = [
-    ["Goblet Squat", 90], ["Single-Leg Hip Thrust", 60], ["Shoulder Press", 0], ["Lat Pulldown", 90],
-    ["Incline Press", 0], ["Single-Arm Row", 90], ["Suitcase Carry", 60],
-  ].map(([exercise, rest], i) => ({ session: 3, session_name: "S3", order: i + 1, exercise, sets: 3, reps: "10-12", rest_sec: rest }));
+// One workout as the app logs it: Start, then a tick per set at the given seconds from Start.
+function timedWorkout(id, session, ticks, finishAfter = 20) {
+  const t0 = Date.parse("2026-12-16T05:00:00Z");
+  const at = (sec) => new Date(t0 + sec * 1000).toISOString();
+  const log = ticks.map(([slot, exercise, type, no, sec]) => ({
+    instance_id: id, entry_id: `${id}.${slot}.${type}${no}`, exercise, set_type: type, set_no: no, logged_at: at(sec),
+  }));
+  const end = ticks[ticks.length - 1][4] + finishAfter;
+  return { log, session: { instance_id: id, session, started_at: at(0), finished_at: at(end), duration_min: Math.round(end / 60) } };
+}
+
+test("paceRatio times what was worked, not breaks or the phone left open", () => {
+  const program = [["Bench", 180], ["Row", 120], ["Curl", 60]]
+    .map(([exercise, rest], i) => ({ session: 1, session_name: "S1", order: i + 1, exercise, sets: 3, reps: "8-10", rest_sec: rest }));
   const groups = L.groupProgram(program);
-  const log = [];
-  const add = (slot, exercise, warm, work) => {
-    for (let k = 0; k < warm; k++) log.push({ instance_id: "x", entry_id: `x.${slot}.w${k}`, exercise, set_type: "W", set_no: k + 1 });
-    for (let k = 0; k < work; k++) log.push({ instance_id: "x", entry_id: `x.${slot}.n${k}`, exercise, set_type: "N", set_no: k + 1 });
-  };
-  add(0, "Goblet Squat", 1, 3);
-  add(1, "Single-Leg Hip Thrust", 0, 3);
-  add(2, "Shoulder Press", 1, 3);
-  add(3, "Lat Pulldown", 1, 3);
-  add(4, "Machine Chest Press", 1, 3);
-  add(7, "Leg Extension", 0, 1);
-  const sessions = [{ instance_id: "x", session: 3, finished_at: "2026-10-18T01:28:33Z", duration_min: 54 }];
-  const sides = (n) => (n === "Single-Leg Hip Thrust" ? 2 : 1);
-  const pace = L.paceRatio({ log, sessions }, groups, sides);
-  assert.equal(pace.sessions, 1);
-  assert.ok(Math.abs(pace.ratio - 3240 / 2730) < 1e-9, String(pace.ratio));
-  // Nothing finished, or nothing long enough to judge: the model as it is.
-  assert.deepEqual(L.paceRatio({ log, sessions: [] }, groups), { ratio: 1, sessions: 0 });
-  assert.deepEqual(L.paceRatio({ log, sessions: [{ ...sessions[0], duration_min: 4 }] }, groups), { ratio: 1, sessions: 0 });
-  // Clamped so one odd day can't make a wild estimate.
-  assert.equal(L.paceRatio({ log, sessions: [{ ...sessions[0], duration_min: 200 }] }, groups, sides).ratio, 1.75);
+  // Each set 30 s over its rest, each new exercise 2.5 min after the last set.
+  const ticks = [];
+  let t = 0;
+  [["Bench", 180], ["Row", 120], ["Curl", 60]].forEach(([ex, rest], slot) => {
+    for (let k = 1; k <= 3; k++) {
+      t += k === 1 ? 150 : rest + 30;
+      ticks.push([slot, ex, "N", k, t]);
+    }
+  });
+  const a = timedWorkout("a", 1, ticks);
+  // Model: (105 + 105 + 360) + (105 + 105 + 240) + (105 + 105 + 120) = 1350 s. Worked: 1350 + 20 to Finish.
+  const one = L.paceRatio({ log: a.log, sessions: [a.session] }, groups);
+  assert.equal(one.sessions, 1);
+  // One workout counts half.
+  assert.ok(Math.abs(one.ratio - (1 + 1370 / 1350) / 2) < 1e-9, String(one.ratio));
+  // The same workout with a 30-minute break before the curls: that gap counts only up to 3 times
+  // what the model expects there (7 minutes).
+  const late = timedWorkout("b", 1, ticks.map((x, i) => (i >= 6 ? [...x.slice(0, 4), x[4] + 1800] : x)));
+  const both = L.paceRatio({ log: [...a.log, ...late.log], sessions: [a.session, late.session] }, groups);
+  assert.equal(both.sessions, 2);
+  assert.ok(Math.abs(both.ratio - (1370 / 1350 + (1370 - 150 + 420) / 1350) / 2) < 1e-9, String(both.ratio));
+  // Rows the coach typed in (no duration) say nothing about pace.
+  assert.deepEqual(L.paceRatio({ log: a.log, sessions: [{ ...a.session, duration_min: "" }] }, groups), { ratio: 1, sessions: 0 });
+  assert.deepEqual(L.paceRatio({ log: a.log, sessions: [] }, groups), { ratio: 1, sessions: 0 });
+  // Too short to judge.
+  const short = timedWorkout("c", 1, ticks.slice(0, 2));
+  assert.deepEqual(L.paceRatio({ log: short.log, sessions: [short.session] }, groups), { ratio: 1, sessions: 0 });
+});
+
+test("paceRatio counts warm-ups as planned, so an added warm-up habit shows in the pace", () => {
+  const groups = L.groupProgram([{ session: 1, session_name: "S1", order: 1, exercise: "Bench", sets: 4, reps: "6-8", rest_sec: 180 }]);
+  // A warm-up the plan doesn't have, then 4 sets 3.5 min apart.
+  const ticks = [[0, "Bench", "W", 1, 90], [0, "Bench", "N", 1, 220], [0, "Bench", "N", 2, 430], [0, "Bench", "N", 3, 640], [0, "Bench", "N", 4, 850]];
+  const w = timedWorkout("w", 1, ticks);
+  // Model as planned: 105 + 4 × 35 + 3 × 180 = 785 s. Worked: 850 + 20 = 870 s.
+  const pace = L.paceRatio({ log: w.log, sessions: [w.session] }, groups);
+  assert.ok(Math.abs(pace.ratio - (1 + 870 / 785) / 2) < 1e-9, String(pace.ratio));
 });
 
 const LIB = Object.fromEntries(

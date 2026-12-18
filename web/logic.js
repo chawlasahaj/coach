@@ -219,21 +219,90 @@ export function suggest(target, last, idx, bodyweight) {
   return { kg: kg == null ? "" : fmtNum(kg), reps: reps == null ? "" : String(reps) };
 }
 
-// The numbers already in each set's boxes before anything is typed. sets: [{ type, kg, reps }],
-// kg and reps as typed ("" when not). The first working set comes from suggest(); each one
-// after it copies the working set before it: what was typed there, else what was pre-filled
-// there. Warm-ups ramp towards the first working set's suggestion and don't feed the rest.
-export function prefills(target, sets, last, bodyweight, minKg = 0) {
+// The numbers already in each set's boxes before anything is typed. sets: [{ type, kg, reps,
+// done, rir }], kg and reps as typed ("" when not). The first working set comes from suggest();
+// each one after it copies the working set before it: what was typed there, else what was
+// pre-filled there. Once a working set is ticked, the next one comes from adjustNext() when
+// that set was a struggle or clearly easy (marked adjusted: -1 lighter or fewer reps, 1 heavier).
+// Warm-ups ramp towards the first working set's suggestion and don't feed the rest.
+// opts: { step, name, useRir } for adjustNext.
+export function prefills(target, sets, last, bodyweight, minKg = 0, opts = null) {
   const first = suggest(target, last, 0, bodyweight);
   const warmups = sets.filter((s) => s.type === "W").length;
   let w = 0;
+  let n = 0;
   let prev = null;
+  let prevSet = null;
   return sets.map((s) => {
     if (s.type === "W") return suggestWarmup(first, bodyweight, w++, warmups, minKg);
-    const pre = prev || first;
+    n += 1;
+    let pre = prev || first;
+    if (opts && prevSet && prevSet.done) {
+      const adj = adjustNext(target, prevSet, n, { ...opts, bodyweight });
+      if (adj) pre = adj;
+    }
     prev = { kg: fmtNum(s.kg !== "" ? s.kg : pre.kg), reps: fmtNum(s.reps !== "" ? s.reps : pre.reps) };
+    prevSet = s;
     return pre;
   });
+}
+
+// The next working set after a ticked one (done: { kg, reps, rir } as logged), when it should
+// change: n is the next set's number. Reps under the range, or 2 or more reps fewer in reserve
+// than that set's RIR target, is a struggle; reps in the range with 2 or more to spare is easy.
+//   With RIR: reps the same weight is worth at the next set's RIR are reps + RIR - target RIR.
+//   If that's still in the range, keep the weight and aim for those reps. Under it, drop the
+//   weight to what gives the bottom of the range (Epley, as for next time), at least one step
+//   and at most a fifth. Over the top of the range, one step up, with the reps it's worth.
+//   Without RIR: under the range is one step down at the bottom of the range; 2 or more over
+//   the top is one step up.
+// Bodyweight work moves reps only, assisted work (where less kg is harder) and timed or
+// distance sets aren't touched, and added load (weighted pull-ups) moves in steps.
+// Returns { kg, reps, adjusted } as box text, or null to copy the set before as usual.
+export function adjustNext(target, done, n, opts = {}) {
+  const { step = 2.5, name = "", useRir = true, bodyweight = false, unit = "reps" } = opts;
+  const lo = target.reps.lo;
+  const hi = target.reps.hi;
+  const reps = numOrNull(done.reps);
+  if (unit !== "reps" || lo == null || reps == null || reps <= 0) return null;
+  const kg = numOrNull(done.kg);
+  const noLoad = bodyweight || kg == null || kg <= 0;
+  const goal = rirRange(rirFor(target, n));
+  const was = rirRange(rirFor(target, n - 1)) || goal;
+  const rir = useRir && goal ? numOrNull(done.rir) : null;
+  const out = (k, r, dir) => ({ kg: noLoad ? "" : fmtNum(Math.max(0, Math.round(k * 100) / 100)), reps: String(Math.max(1, r)), adjusted: dir });
+
+  if (rir == null) {
+    if (reps < lo) return noLoad ? out(0, reps, -1) : assisted(name) ? null : out(kg - step, lo, -1);
+    if (reps >= hi + 2 && !noLoad && !assisted(name)) return out(kg + step, lo, 1);
+    return null;
+  }
+
+  const g = (goal.lo + goal.hi) / 2;
+  const r5 = Math.min(rir, 5);
+  const able = Math.floor(reps + r5 - g);
+  const struggle = reps < lo || rir <= was.lo - 2;
+  const easy = reps >= lo && rir >= was.hi + 2;
+  if (!struggle && !easy) return null;
+  if (noLoad || assisted(name)) {
+    const r = Math.min(hi + 2, Math.max(1, able));
+    return r === reps ? null : out(noLoad ? 0 : kg, r, r < reps ? -1 : 1);
+  }
+  if (easy) {
+    if (able <= hi + 1) return out(kg, Math.min(hi, able), 1);
+    if (addedLoad(name)) return out(kg + step, lo, 1);
+    const worth = kg * effort(reps, r5);
+    const r = Math.floor(30 * (worth / (kg + step) - 1) - g);
+    return out(kg + step, Math.min(hi, Math.max(lo, r)), 1);
+  }
+  // A struggle: fewer reps at the same weight while that still reaches the range.
+  if (able >= lo) return out(kg, Math.min(hi, able), -1);
+  if (addedLoad(name)) return out(Math.max(0, kg - step), lo, -1);
+  const worth = kg * effort(reps, r5);
+  let k = Math.floor((worth / effort(lo, g) - kg) / step);
+  k = Math.min(k, -1);
+  k = Math.max(k, -Math.max(1, Math.floor((kg * 0.2) / step)));
+  return out(kg + k * step, lo, -1);
 }
 
 // What a set's reps count. The Sheet writes all three as plain numbers ("30", "30-40"), so it's
@@ -299,7 +368,8 @@ const rirText = (r) => (r >= 5 ? "5+" : String(r));
 // One line under the set count that steers effort towards the coach's RIR: from the
 // set ticked most recently today, or before any, from last time. The coach's own
 // load is never second-guessed, so with a target kg the nudge is about reps.
-export function rirNudge(target, sets, last, bodyweight) {
+// next: the next set's pre-fill when adjustNext moved it; the line then says what it is now.
+export function rirNudge(target, sets, last, bodyweight, next = null) {
   const goalOf = (n) => rirRange(rirFor(target, n));
   const label = (t) => (t.lo === t.hi ? String(t.hi) : `${t.lo}-${t.hi}`);
   // With a target per set, the next set has its own plan (a back-off, say): talk about next time.
@@ -317,6 +387,7 @@ export function rirNudge(target, sets, last, bodyweight) {
     const t = goalOf(k);
     if (!t) return null;
     const r = numOrNull(s.rir);
+    if (next && next.adjusted && sets.some((x) => x.type === "N" && !x.done)) return adjustNote(next, bodyweight);
     const soon = sets.some((x) => x.type === "N" && !x.done) && !perSet;
     const was = `Last set: RIR ${rirText(r)}`;
     if (r >= t.hi + 2) {
@@ -342,6 +413,14 @@ export function rirNudge(target, sets, last, bodyweight) {
     };
   }
   return null;
+}
+
+// The line under the set count when the next set moved after the last one (adjustNext).
+export function adjustNote(next, bodyweight) {
+  const what = setText({ kg: next.kg, reps: next.reps }, bodyweight);
+  return next.adjusted < 0
+    ? { tone: "hold", text: `That set was hard. Next set: ${what}.` }
+    : { tone: "up", text: `That set was easy. Next set: ${what}.` };
 }
 
 /* ---------- progression ---------- */
@@ -498,15 +577,18 @@ export function history(db) {
 
 /* ---------- summaries ---------- */
 
-// The time model: moving to and setting up each exercise, each warm-up, and each working set's
-// work (twice over for one side at a time) plus its planned rest. A superset's first exercise
-// has rest 0, so a pair is timed as done back to back.
-const MOVE_SEC = 90;
-const WARMUP_SEC = 60;
-const WORK_SEC = 60;
+// The time model, fitted to how long sets really take in the Log: getting to and setting up
+// each exercise, each warm-up, each working set's work (twice over for one side at a time),
+// and the planned rest between working sets. No rest after the last set: getting to the next
+// exercise takes its place. A superset's first exercise has rest 0, so a pair is timed as done
+// back to back.
+const SETUP_SEC = 105;
+const WARMUP_SEC = 120;
+const WORK_SEC = 35;
 
 function exerciseSeconds(t, sides = 1) {
-  return MOVE_SEC + t.warmup * WARMUP_SEC + t.sets * (sides * WORK_SEC + t.rest);
+  const sets = Math.max(0, t.sets);
+  return SETUP_SEC + t.warmup * WARMUP_SEC + sets * sides * WORK_SEC + Math.max(0, sets - 1) * t.rest;
 }
 
 // items: [{ target, sides }] or bare targets. ratio: this client's own pace (paceRatio).
@@ -516,8 +598,48 @@ export function estimateMinutes(items, ratio = 1) {
   return Math.max(5, Math.round((sec * ratio) / 60));
 }
 
-// How long this client's workouts really take next to the model: their minutes over the
-// model's minutes for what they logged, the median of their last few finished workouts.
+// How long one logged workout was really worked: from Start to each tick in turn, with a gap
+// much longer than the model expects (a break, a chat, the phone left open) counted only up to
+// a cap, then at most a couple of minutes to Finish. Start-to-Finish alone counts all of that.
+// Returns { actual, model } in seconds.
+function workedSeconds(session, exercises, sidesOf) {
+  const ticks = [];
+  for (const e of exercises) {
+    const rest = e.target ? e.target.rest : DEFAULT_REST_SEC;
+    for (const r of e.sets) {
+      const at = Date.parse(r.logged_at);
+      if (Number.isFinite(at)) ticks.push({ at, e, w: r.set_type === "W", rest, sides: sidesOf(e.name) });
+    }
+  }
+  ticks.sort((a, b) => a.at - b.at);
+  const start = Date.parse(session.started_at);
+  const end = Date.parse(session.finished_at);
+  let t = Number.isFinite(start) && (!ticks.length || start <= ticks[0].at) ? start : ticks.length ? ticks[0].at : NaN;
+  if (!Number.isFinite(t)) return { actual: 0, model: 0 };
+  let actual = 0;
+  let prev = null;
+  for (const k of ticks) {
+    const work = k.w ? 0 : k.sides * WORK_SEC;
+    const expected = prev && prev.e === k.e ? (prev.w ? WARMUP_SEC : k.rest) + work : SETUP_SEC + work;
+    actual += Math.min((k.at - t) / 1000, Math.max(3 * expected, 300));
+    t = k.at;
+    prev = k;
+  }
+  if (Number.isFinite(end) && end > t) actual += Math.min((end - t) / 1000, 120);
+  let model = 0;
+  for (const e of exercises) {
+    if (!e.sets.length) continue;
+    const logged = e.sets.filter((r) => r.set_type === "W").length;
+    // Warm-ups as planned, so a habit of adding them (or skipping them) shows in the pace.
+    const warmup = e.target ? e.target.warmup : logged;
+    model += exerciseSeconds({ warmup, sets: e.sets.length - logged, rest: e.target ? e.target.rest : DEFAULT_REST_SEC }, sidesOf(e.name));
+  }
+  return { actual, model };
+}
+
+// How long this client's workouts really take next to the model: the time they worked over
+// the model's time for what they logged, the median of their last few workouts timed in the
+// app. One workout counts half, so a single odd day can't swing the estimate far.
 // sidesOf(name) says 2 for one-side-at-a-time exercises.
 export function paceRatio(db, groups, sidesOf = () => 1, recent = 5) {
   const byInstance = new Map();
@@ -525,6 +647,7 @@ export function paceRatio(db, groups, sidesOf = () => 1, recent = 5) {
     if (!byInstance.has(r.instance_id)) byInstance.set(r.instance_id, []);
     byInstance.get(r.instance_id).push(r);
   }
+  // duration_min is only filled by a Finish in the app: rows the coach typed in have no real times.
   const finished = (db.sessions || [])
     .filter((x) => x.finished_at && numOrNull(x.duration_min) > 0 && byInstance.has(x.instance_id))
     .sort((a, b) => String(b.finished_at).localeCompare(String(a.finished_at)))
@@ -532,22 +655,16 @@ export function paceRatio(db, groups, sidesOf = () => 1, recent = 5) {
   const ratios = [];
   for (const x of finished) {
     const g = groups.find((y) => y.session === numOrNull(x.session));
-    let sec = 0;
-    for (const e of liveWorkout(g, byInstance.get(x.instance_id)).exercises) {
-      const warmup = e.sets.filter((r) => r.set_type === "W").length;
-      const sets = e.sets.length - warmup;
-      if (!e.sets.length) continue;
-      sec += exerciseSeconds({ warmup, sets, rest: e.target ? e.target.rest : DEFAULT_REST_SEC }, sidesOf(e.name));
-    }
-    const actual = numOrNull(x.duration_min) * 60;
+    const { actual, model } = workedSeconds(x, liveWorkout(g, byInstance.get(x.instance_id)).exercises, sidesOf);
     // Too short to say anything (a test, or a workout abandoned early).
-    if (sec >= 600 && actual >= 600) ratios.push(actual / sec);
+    if (model >= 600 && actual >= 600) ratios.push(actual / model);
   }
   if (!ratios.length) return { ratio: 1, sessions: 0 };
   ratios.sort((a, b) => a - b);
   const m = ratios.length >> 1;
-  const median = ratios.length % 2 ? ratios[m] : (ratios[m - 1] + ratios[m]) / 2;
-  return { ratio: Math.min(1.75, Math.max(0.75, median)), sessions: ratios.length };
+  let median = ratios.length % 2 ? ratios[m] : (ratios[m - 1] + ratios[m]) / 2;
+  if (ratios.length === 1) median = (1 + median) / 2;
+  return { ratio: Math.min(1.6, Math.max(0.6, median)), sessions: ratios.length };
 }
 
 export function splitList(s) {
