@@ -61,6 +61,8 @@ export function toTarget(row) {
     rest: clampInt(row.rest_sec, 0, 900, DEFAULT_REST_SEC),
     warmup: clampInt(row.warmup_sets, 0, 5, 0),
     note: String(row.note ?? "").trim(),
+    // The coach's kg wins over the log when lock_kg is ticked (needs a target_kg).
+    lock: truthy(row.lock_kg) && numOrNull(row.target_kg) != null,
   };
 }
 
@@ -466,9 +468,9 @@ export function loadStep(lib = {}, loads = []) {
 //   target:     today's target (toTarget)
 //   last:       last time's working sets [{ kg, reps, rir }], set order
 //   lastTarget: the target those sets were done against (falls back to today's)
-//   opts:       { name, step, deload, useRir }
+//   opts:       { name, step, deload, useRir, hold } (hold: no increase, after a pain note)
 export function progressKg(target, last, lastTarget, opts = {}) {
-  const { name = "", step = 2.5, deload = false, useRir = true } = opts;
+  const { name = "", step = 2.5, deload = false, useRir = true, hold = false } = opts;
   if (assisted(name)) return null;
   const sets = (last || []).map((s) => ({ kg: numOrNull(s.kg), reps: numOrNull(s.reps), rir: numOrNull(s.rir) }))
     .filter((s) => s.kg != null && s.reps != null && s.reps > 0);
@@ -504,18 +506,21 @@ export function progressKg(target, last, lastTarget, opts = {}) {
     const most = top.filter((s) => s.reps < lo).length * 2 > top.length;
     k = shift + (allTop ? 1 : most ? -1 : 0);
   }
-  if (short) k = Math.min(k, 0);
+  if (short || hold) k = Math.min(k, 0);
   return at(k);
 }
 
 // Today's target with its kg set from the log (see progressKg). d: { log, groups }; lib: the
 // exercise's library entry; sessionName: today's session; useRir: the client rates RIR.
 export function progressTarget(target, name, lib, d, sessionName, useRir = true, excludeInstance = null) {
+  if (target.lock) return { ...target, held: "coach" };
   if (lib && truthy(lib.bodyweight)) return target;
   const perfs = performances(d.log, name, excludeInstance)
     .filter((p) => !isDeload(p.sets[0] && p.sets[0].session_name));
   const last = perfs[0];
   if (!last) return target;
+  const session = (d.sessions || []).find((x) => x.instance_id === last.instance_id);
+  const pain = !!session && painNoted(session.note, name);
   const sessionNo = numOrNull(last.sets[0].session);
   const g = (d.groups || []).find((x) => x.session === sessionNo);
   const row = g && g.items.find((r) => norm(r.exercise) === norm(name) || norm(r.exercise) === norm(last.sets[0].swapped_from));
@@ -526,8 +531,53 @@ export function progressTarget(target, name, lib, d, sessionName, useRir = true,
     step: loadStep(lib, loads),
     deload: isDeload(sessionName),
     useRir,
+    hold: pain,
   });
-  return kg == null ? target : { ...target, kg };
+  if (kg == null) return target;
+  return pain ? { ...target, kg, held: "pain" } : { ...target, kg };
+}
+
+/* ---------- pain notes ---------- */
+
+// A client can mark an exercise as painful in its Note. It reaches the Sessions note as a line
+// "Exercise (pain)" or "Exercise (pain): what they wrote", and holds that exercise's load
+// (no increase) the next time, until a session logs it without the mark.
+export const PAIN_MARK = " (pain)";
+
+export function exerciseNoteLine(name, note, pain) {
+  const text = String(note ?? "").trim();
+  if (!pain) return text ? `${name}: ${text}` : "";
+  return `${name}${PAIN_MARK}${text ? `: ${text}` : ""}`;
+}
+
+export function painNoted(sessionNote, name) {
+  const key = norm(name) + PAIN_MARK;
+  return String(sessionNote ?? "")
+    .split(/\r?\n/)
+    .some((line) => {
+      const l = norm(line);
+      return l === key || l.startsWith(key + ":");
+    });
+}
+
+/* ---------- forgotten workouts ---------- */
+
+// When the workout last moved: its last ticked set, else when it started.
+export function lastActivity(active) {
+  let last = String((active && active.started_at) || "");
+  for (const e of (active && active.exercises) || []) {
+    for (const s of e.sets || []) if (s.done && String(s.at || "") > last) last = String(s.at);
+  }
+  return last;
+}
+
+// A workout left open with nothing ticked for this long was forgotten, not paused.
+export const STALE_MS = 3 * 3600 * 1000;
+
+export function isStale(active, now = Date.now(), maxIdleMs = STALE_MS) {
+  if (!active) return false;
+  const t = Date.parse(lastActivity(active));
+  return !Number.isNaN(t) && now - t > maxIdleMs;
 }
 
 /* ---------- local data merge ---------- */

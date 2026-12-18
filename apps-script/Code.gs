@@ -17,7 +17,7 @@
 var TABS = {
   Clients: ["client_id", "name", "token", "show_rir", "active", "notes", "flags"],
   Exercises: ["exercise", "video_url", "primary_muscles", "secondary_muscles", "bodyweight", "cues", "pattern", "equipment", "swaps", "avoid_for", "per_hand", "per_side"],
-  Program: ["client_id", "session", "session_name", "order", "exercise", "sets", "reps", "target_kg", "target_rir", "rest_sec", "warmup_sets", "note"],
+  Program: ["client_id", "session", "session_name", "order", "exercise", "sets", "reps", "target_kg", "target_rir", "rest_sec", "warmup_sets", "note", "lock_kg"],
   Log: ["logged_at", "client_id", "date", "instance_id", "session", "session_name", "exercise", "set_type", "set_no", "kg", "reps", "rir", "entry_id", "swapped_from"],
   Sessions: ["instance_id", "client_id", "date", "session", "session_name", "started_at", "finished_at", "duration_min", "sets_done", "note"],
   Settings: ["key", "value"],
@@ -35,7 +35,7 @@ var TEXT_COLUMNS = {
 // FALSE on every empty row, so "last row with anything in it" can't be trusted.
 var KEY_COLUMNS = { Clients: "client_id", Exercises: "exercise", Program: "exercise", Log: "entry_id", Sessions: "instance_id", Settings: "key" };
 
-var PROGRAM_FIELDS = ["session", "session_name", "order", "exercise", "sets", "reps", "target_kg", "target_rir", "rest_sec", "warmup_sets", "note"];
+var PROGRAM_FIELDS = ["session", "session_name", "order", "exercise", "sets", "reps", "target_kg", "target_rir", "rest_sec", "warmup_sets", "note", "lock_kg"];
 // Exercises columns the app always gets (as "" when missing). Any other column the coach adds
 // goes through too, so new library columns don't need a redeploy. avoid_for never leaves.
 var EXERCISE_FIELDS = ["exercise", "video_url", "primary_muscles", "secondary_muscles", "bodyweight", "cues", "pattern", "equipment", "swaps", "per_hand", "per_side"];
@@ -86,6 +86,10 @@ function setup() {
   program
     .getRange(2, ph.exercise + 1, program.getMaxRows() - 1, 1)
     .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(names, true).setAllowInvalid(true).build());
+  // Ticked: the coach's target_kg is used as is, instead of the load the app works out from the log.
+  program.getRange(2, ph.lock_kg + 1, program.getMaxRows() - 1, 1).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireCheckbox().build()
+  );
   var ch = headers_(clients);
   clients.getRange(2, ch.show_rir + 1, clients.getMaxRows() - 1, 1).setDataValidation(
     SpreadsheetApp.newDataValidation().requireCheckbox().build()
