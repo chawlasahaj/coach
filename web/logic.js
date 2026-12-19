@@ -924,9 +924,15 @@ export function videoHref(url, name) {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} exercise form`)}`;
 }
 
-export function initials(name) {
-  const words = String(name ?? "").replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
-  return (words.slice(0, 2).map((w) => w[0]).join("") || "?").toUpperCase();
+// A short label for an exercise tile, where there's no room for the whole name: no
+// "(neutral grip)", no free-weight word (DB, barbell) and no leading machine word.
+const KIT = /^(machine|cable|smith machine|smith|band|banded)\s+/i;
+const WEIGHTS = /\b(db|dumbbells?|barbell|bb|kettlebell|kb)\b\s*/gi;
+export function shortName(name) {
+  const full = String(name ?? "").replace(/\s*\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  let s = full.replace(WEIGHTS, "").trim();
+  while (KIT.test(s)) s = s.replace(KIT, "");
+  return s || full || String(name ?? "");
 }
 
 /* ---------- progress ---------- */

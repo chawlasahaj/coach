@@ -1,5 +1,4 @@
-// A simple front/back body figure for the "Target Muscles" cards. Each card
-// crops the figure around one muscle and paints it in the accent colour.
+// A simple front/back body figure, cropped around the muscles it paints in the accent colour.
 
 // Shapes for the left side; `pair` muscles are mirrored onto the right.
 // e = ellipse [cx, cy, rx, ry], r = rect [x, y, w, h, radius], p = path d.
@@ -70,23 +69,30 @@ export function muscleKey(name) {
   return ALIAS[String(name ?? "").trim().toLowerCase()] || null;
 }
 
-// SVG for one muscle card. Unknown muscle names get the whole figure, unhighlighted.
-export function muscleSvg(name) {
-  const key = muscleKey(name);
-  const target = key ? MUSCLES[key] : null;
+// SVG for a figure with one muscle, or several, painted in the accent colour: a muscle chip
+// on Home, or an exercise's picture when it has no video. The figure faces the way the first
+// known muscle needs, the others on that side are painted too, and it's cropped around them.
+// Unknown or no muscle names get the whole figure, unhighlighted.
+export function muscleSvg(names) {
+  const keys = (Array.isArray(names) ? names : [names]).map(muscleKey).filter(Boolean);
+  const target = keys.length ? MUSCLES[keys[0]] : null;
   const view = target ? target.view : "front";
+  const on = new Set(keys.filter((k) => MUSCLES[k].view === view));
   let out = `<g class="sil">${SILHOUETTE.map((s) => shape(s)).join("")}</g><g class="mus">`;
   for (const [k, m] of Object.entries(MUSCLES)) {
     if (m.view !== view) continue;
-    const cls = k === key ? "hl" : "";
+    const cls = on.has(k) ? "hl" : "";
     for (const s of m.shapes) {
       out += shape(s, cls, false);
       if (m.pair) out += shape(s, cls, true);
     }
   }
   out += "</g>";
-  const vb = target
-    ? `${Math.min(100, Math.max(-10, target.focus[0] - 55))} ${Math.min(290, Math.max(-10, target.focus[1] - 70))} 110 140`
-    : "0 0 200 420";
+  let vb = "0 0 200 420";
+  if (target) {
+    const ys = [...on].map((k) => MUSCLES[k].focus[1]);
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    vb = `${Math.min(100, Math.max(-10, target.focus[0] - 55))} ${Math.min(290, Math.max(-10, cy - 70))} 110 140`;
+  }
   return `<svg class="body" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${out}</svg>`;
 }

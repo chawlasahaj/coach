@@ -364,7 +364,19 @@ test("text helpers", () => {
   assert.equal(L.fmtClock(180), "3:00");
   assert.equal(L.fmtClock(0.2), "0:01");
   assert.equal(L.fmtDay("2026-10-13"), "Tue 13 Oct");
-  assert.equal(L.initials("DB Incline Press"), "DI");
+});
+
+test("shortName drops the grip note and equipment words", () => {
+  assert.equal(L.shortName("Lat Pulldown (neutral grip)"), "Lat Pulldown");
+  assert.equal(L.shortName("DB Hip Thrust"), "Hip Thrust");
+  assert.equal(L.shortName("Smith Machine Squat"), "Squat");
+  assert.equal(L.shortName("Seated DB Shoulder Press"), "Seated Shoulder Press");
+  assert.equal(L.shortName("Incline Barbell Bench Press"), "Incline Bench Press");
+  assert.equal(L.shortName("Kettlebell Deadlift"), "Deadlift");
+  assert.equal(L.shortName("Straight-Bar Cable Pushdown"), "Straight-Bar Cable Pushdown");
+  assert.equal(L.shortName("Cable"), "Cable");
+  assert.equal(L.shortName("Barbell"), "Barbell");
+  assert.equal(L.shortName("Single-Leg Hip Thrust (bench, bodyweight)"), "Single-Leg Hip Thrust");
 });
 
 test("muscleSummary counts primary muscles by sets", () => {
