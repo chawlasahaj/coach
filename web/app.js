@@ -3,6 +3,7 @@ import * as L from "./logic.js";
 import * as api from "./api.js";
 import { muscleSvg } from "./body.js";
 import { icon } from "./icons.js";
+import { chime } from "./sound.js";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet");
@@ -1284,6 +1285,11 @@ const A = {
     }
     if (S.sheet && S.sheet.type === "rest") openSheet({ type: "rest" });
   },
+  // From the rest sheet: plays the rest's-up chime now, so the volume can be set by it.
+  testSound() {
+    unlockAudio();
+    beep();
+  },
   restAdj(el) {
     const r = S.active.rest;
     if (!r) return;
@@ -1874,29 +1880,15 @@ function unlockAudio() {
 }
 document.addEventListener("pointerdown", () => S.view === "workout" && unlockAudio(), true);
 
+// The chime (sound.js) plays alongside music; an iPhone on silent mutes it.
 function beep() {
   if (!actx) return;
+  const play = () => chime(actx);
   if (actx.state !== "running") {
-    actx.resume().then(tones, () => {});
+    actx.resume().then(play, () => {});
     return;
   }
-  tones();
-}
-
-// Two bursts of three short tones. Sound plays alongside music; an iPhone on silent mutes it.
-function tones() {
-  const t = actx.currentTime;
-  for (const off of [0, 0.22, 0.44, 1.1, 1.32, 1.54]) {
-    const o = actx.createOscillator();
-    const g = actx.createGain();
-    o.frequency.value = 880;
-    g.gain.setValueAtTime(0.0001, t + off);
-    g.gain.exponentialRampToValueAtTime(0.5, t + off + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.16);
-    o.connect(g).connect(actx.destination);
-    o.start(t + off);
-    o.stop(t + off + 0.18);
-  }
+  play();
 }
 
 function tickTimers() {
@@ -1960,14 +1952,17 @@ function notifyRest() {
     .catch(() => {});
 }
 
+// Under the rest timer: how the alert works, a button to hear the chime and set the volume by
+// it, and (where it can work) the notification switch.
 function alertBlock() {
-  if (!canNotify()) return `<p class="sh-p small">You'll hear a beep when rest is up. Keep this screen open with your sound on.</p>`;
+  const test = `<button class="btn btn-ghost" data-a="testSound">${icon("play", 18)}<span>Play the sound</span></button>`;
+  if (!canNotify()) return `<p class="sh-p small">You'll hear a chime when rest is up. Keep this screen open with your sound on.</p>${test}`;
   if (Notification.permission === "denied") {
-    return `<p class="sh-p small">You'll hear a beep when rest is up. Notifications are blocked for this site in your browser settings.</p>`;
+    return `<p class="sh-p small">You'll hear a chime when rest is up. Notifications are blocked for this site in your browser settings.</p>${test}`;
   }
   const on = notifyOn();
   return `<button class="btn btn-secondary" data-a="notifyToggle" aria-pressed="${on}">${on ? "Notifications on: tap to turn off" : "Notify me when rest is up"}</button>
-    <p class="sh-p small">You'll hear a beep when rest is up${on ? ", and get a notification if you switch apps" : ""}.</p>`;
+    <p class="sh-p small">You'll hear a chime when rest is up${on ? ", and get a notification if you switch apps" : ""}.</p>${test}`;
 }
 setInterval(tickTimers, 500);
 
