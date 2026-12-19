@@ -102,6 +102,7 @@ To build a block quickly, copy one week's rows, paste them below, then change th
 - `swaps`: your preferred alternatives, comma-separated, best first. Use names exactly as they appear in this tab.
 - `avoid_for`: injury flags this exercise is wrong for, e.g. `wrist` or `back, knee`. Matched against each client's `flags`. This column never leaves the Sheet; every other column in this tab is sent to the app.
 - `per_side`: tick it for one-side-at-a-time exercises (single-leg, single-arm, carries with one weight). The app says "each side" and counts the time twice.
+- `step_kg`: optional. The smallest jump in weight on that exercise's machine or rack, e.g. `7` for a stack that goes 14, 21, 28, or `1` for a barbell with small plates. It counts for every client who does that exercise. Left blank, the app works it out: 2.5 kg on a barbell, else the smallest jump the client has logged on that exercise. A machine or cable they've only used at one weight so far takes the smallest jump they've logged on their other machines (or cables). Otherwise dumbbells move 1 kg under 10 kg and 2 kg above, kettlebells 4 kg and everything else 2.5 kg.
 - `per_hand`: tick it for exercises with a dumbbell in each hand (presses, lunges, curls, farmer's carry). The weight box then reads **kg/hand**, so nobody logs the two dumbbells added together. Leave it off for one-dumbbell exercises like the goblet squat or single-arm row.
 
 ### Swapping exercises

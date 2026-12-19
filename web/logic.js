@@ -446,22 +446,69 @@ const effort = (reps, rir) => 1 + (reps + rir) / 30;
 
 const mid = (r) => (r && r.lo != null ? (r.lo + r.hi) / 2 : null);
 
-// The smallest jump on this exercise. Barbells move in 2.5. Elsewhere (dumbbell racks and
-// stacks differ by gym) the smallest gap between loads this client has logged on it, else a default.
-export function loadStep(lib = {}, loads = []) {
-  const eq = splitList(lib.equipment).map(norm).join(" ");
-  if (/\b(barbell|smith|ez)/.test(eq)) return 2.5;
-  const ks = [...new Set(loads.map(numOrNull).filter((k) => k != null && k > 0))].sort((a, b) => a - b);
+// The smallest gap between the distinct loads in a list (half a kg or more), or null.
+function smallestGap(loads) {
+  const ks = [...new Set((loads || []).map(numOrNull).filter((k) => k != null && k > 0))].sort((a, b) => a - b);
   let gap = null;
   for (let i = 1; i < ks.length; i++) {
     const g = Math.round((ks[i] - ks[i - 1]) * 100) / 100;
     if (g >= 0.5 && (gap == null || g < gap)) gap = g;
   }
+  return gap;
+}
+
+// "machine" or "cable" for weight-stack exercises (a gym's stacks of one kind jump alike), else null.
+function stackKind(lib = {}) {
+  const eq = splitList(lib.equipment).map(norm);
+  if (eq.some((q) => /\b(barbell|smith|ez)/.test(q))) return null;
+  return ["machine", "cable"].find((k) => eq.includes(k)) || null;
+}
+
+// The smallest jump on this exercise.
+//   1. The coach's step_kg for it in the Exercises tab.
+//   2. Barbells move in 2.5.
+//   3. The smallest gap between loads this client has logged on it (racks and stacks differ by gym).
+//   4. A machine or cable logged at one weight so far: the smallest jump this client has logged on
+//      another of the same kind (others: those exercises' loads, from stackLoads).
+//   5. A default for the equipment.
+export function loadStep(lib = {}, loads = [], others = []) {
+  const set = numOrNull(lib.step_kg);
+  if (set != null && set > 0) return set;
+  const eq = splitList(lib.equipment).map(norm).join(" ");
+  if (/\b(barbell|smith|ez)/.test(eq)) return 2.5;
+  const gap = smallestGap(loads);
   if (gap != null) return gap;
+  if (stackKind(lib)) {
+    const gaps = (others || []).map(smallestGap).filter((g) => g != null);
+    if (gaps.length) return Math.min(...gaps);
+  }
   if (/kettlebell/.test(eq)) return 4;
-  const top = Math.max(0, ...ks);
+  const top = Math.max(0, ...(loads || []).map(numOrNull).filter((k) => k != null));
   if (/dumbbell/.test(eq)) return top < 10 ? 1 : 2;
   return 2.5;
+}
+
+// The working loads this client has logged on each of their other exercises on the same kind of
+// stack as this one (see loadStep), one list per exercise. library: norm(name) → entry.
+export function stackLoads(log, name, lib, library = {}) {
+  const kind = stackKind(lib);
+  if (!kind) return [];
+  const by = new Map();
+  for (const r of log || []) {
+    const k = norm(r.exercise);
+    if (r.set_type === "W" || k === norm(name)) continue;
+    const other = library[k];
+    if (!other || stackKind(other) !== kind) continue;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(r.kg);
+  }
+  return [...by.values()];
+}
+
+// An exercise's step for this client, from its library entry and their log. d: { log, exercises }.
+export function stepFor(name, lib, d) {
+  const loads = (d.log || []).filter((r) => norm(r.exercise) === norm(name) && r.set_type !== "W").map((r) => r.kg);
+  return loadStep(lib, loads, stackLoads(d.log, name, lib, d.exercises));
 }
 
 // The next working kg, or null to leave the plan alone.
@@ -525,10 +572,9 @@ export function progressTarget(target, name, lib, d, sessionName, useRir = true,
   const g = (d.groups || []).find((x) => x.session === sessionNo);
   const row = g && g.items.find((r) => norm(r.exercise) === norm(name) || norm(r.exercise) === norm(last.sets[0].swapped_from));
   const lastTarget = row ? toTarget(row) : null;
-  const loads = (d.log || []).filter((r) => norm(r.exercise) === norm(name) && r.set_type !== "W").map((r) => r.kg);
   const kg = progressKg(target, last.sets, lastTarget, {
     name,
-    step: loadStep(lib, loads),
+    step: stepFor(name, lib || {}, d),
     deload: isDeload(sessionName),
     useRir,
     hold: pain,

@@ -33,6 +33,7 @@
 - [ ] **2 · Polish from real use:**
   - [x] new personal bests on the finish screen
   - [x] target muscles as one row of small chips, so the exercise list starts on the first screen
+  - [x] weight steps that match the gym: a `step_kg` per exercise, and a machine or cable used at one weight so far takes its step from the client's other machines (or cables)
   - pull-to-refresh
   - [x] better thumbnails for exercises without a video: a figure of the muscles it works, and a short name on the workout's exercise strip
 - [ ] **3 · Coach features:**

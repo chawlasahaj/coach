@@ -707,6 +707,46 @@ test("loadStep reads the equipment and the loads logged", () => {
   assert.equal(L.loadStep({ equipment: "machine" }, []), 2.5);
 });
 
+test("loadStep: the coach's step_kg wins, and a stack with one load learns from the gym's others", () => {
+  // step_kg (a number, or text from the Sheet) beats everything, barbells and the log included.
+  assert.equal(L.loadStep({ equipment: "barbell", step_kg: 1 }, [50, 55]), 1);
+  assert.equal(L.loadStep({ equipment: "machine", step_kg: "7" }, [23, 25]), 7);
+  assert.equal(L.loadStep({ equipment: "machine", step_kg: "" }, [23, 25]), 2);
+  // One load on this machine: the smallest jump on the client's other machines.
+  assert.equal(L.loadStep({ equipment: "machine" }, [23, 23], [[21, 28, 35], [30, 44]]), 7);
+  assert.equal(L.loadStep({ equipment: "machine" }, [23], [[37, 39], [9, 16]]), 2);
+  // Its own log still comes first, and with nothing to learn from it's the default.
+  assert.equal(L.loadStep({ equipment: "cable" }, [10, 15], [[10, 12.5]]), 5);
+  assert.equal(L.loadStep({ equipment: "machine" }, [23], [[30]]), 2.5);
+  // Only stacks borrow: dumbbell racks jump differently at different weights.
+  assert.equal(L.loadStep({ equipment: "dumbbells" }, [16], [[10, 11]]), 2);
+});
+
+test("stackLoads collects the client's other lifts on the same kind of stack", () => {
+  const library = {
+    "machine chest press": { exercise: "Machine Chest Press", equipment: "machine" },
+    "pec deck fly": { exercise: "Pec Deck Fly", equipment: "machine" },
+    "leg press": { exercise: "Leg Press", equipment: "machine" },
+    "face pull": { exercise: "Face Pull", equipment: "cable" },
+    "smith machine squat": { exercise: "Smith Machine Squat", equipment: "smith machine" },
+  };
+  const r = (exercise, kg, set_type = "N") => ({ exercise, kg, set_type });
+  const log = [
+    r("Machine Chest Press", 23),
+    r("Pec Deck Fly", 21), r("Pec Deck Fly", 28),
+    r("Leg Press", 30, "W"), r("Leg Press", 44),
+    r("Face Pull", 10), r("Face Pull", 12.5),
+    r("Smith Machine Squat", 10), r("Smith Machine Squat", 12.5),
+    r("Mystery Machine", 5), r("Mystery Machine", 6),
+  ];
+  const lib = library["machine chest press"];
+  assert.deepEqual(L.stackLoads(log, "Machine Chest Press", lib, library), [[21, 28], [44]]);
+  assert.deepEqual(L.stackLoads(log, "Face Pull", library["face pull"], library), []);
+  assert.deepEqual(L.stackLoads(log, "Goblet Squat", { equipment: "dumbbells" }, library), []);
+  assert.equal(L.stepFor("Machine Chest Press", lib, { log, exercises: library }), 7);
+  assert.equal(L.stepFor("Face Pull", library["face pull"], { log, exercises: library }), 2.5);
+});
+
 test("progressTarget uses the last normal session's log and target", () => {
   const rows = [
     { session: 1, session_name: "Week 1 · Push", exercise: "Bench", sets: 3, reps: "6-8", target_kg: 55, target_rir: "3" },
@@ -727,6 +767,29 @@ test("progressTarget uses the last normal session's log and target", () => {
   assert.equal(L.progressTarget(L.toTarget(rows[1]), "Bench", lib, d, rows[1].session_name).kg, 55);
   // Bodyweight moves are left alone.
   assert.equal(L.progressTarget(L.toTarget(rows[2]), "Bench", { bodyweight: true }, d, rows[2].session_name).kg, 57.5);
+});
+
+test("progressTarget on a stack with one load uses the gym's step, not a made-up 2.5", () => {
+  const rows = [
+    { session: 1, session_name: "Week 1 · Day 1", exercise: "Machine Chest Press", sets: 3, reps: "10-12", target_kg: 23, target_rir: "2-3" },
+    { session: 2, session_name: "Week 2 · Day 1", exercise: "Machine Chest Press", sets: 3, reps: "10-12", target_kg: 23, target_rir: "2-3" },
+  ];
+  const exercises = {
+    "machine chest press": { exercise: "Machine Chest Press", equipment: "machine" },
+    "lat pulldown": { exercise: "Lat Pulldown", equipment: "machine" },
+  };
+  const row = (exercise, kg, reps, rir, n) => ({ instance_id: "a", date: "2026-12-01", session: 1, session_name: rows[0].session_name, exercise, set_type: "N", set_no: n, kg, reps, rir });
+  const log = [row("Machine Chest Press", 23, 10, "2", 1), row("Machine Chest Press", 23, 10, "0", 2), row("Machine Chest Press", 23, 10, "1", 3)];
+  const today = L.toTarget(rows[1]);
+  const lib = exercises["machine chest press"];
+  // Alone, the 2.5 default makes 20.5, a weight a 7 kg stack doesn't have.
+  assert.equal(L.progressTarget(today, "Machine Chest Press", lib, { groups: L.groupProgram(rows), log, exercises }, rows[1].session_name).kg, 20.5);
+  // With the pulldown logged at 21 and 28, the step is 7 and the load holds at 23.
+  log.push(row("Lat Pulldown", 21, 12, "2", 1), row("Lat Pulldown", 28, 8, "1", 2));
+  assert.equal(L.progressTarget(today, "Machine Chest Press", lib, { groups: L.groupProgram(rows), log, exercises }, rows[1].session_name).kg, 23);
+  // The coach's step_kg says so outright.
+  const set = { ...lib, step_kg: 7 };
+  assert.equal(L.progressTarget(today, "Machine Chest Press", set, { groups: L.groupProgram(rows), log: log.slice(0, 3), exercises }, rows[1].session_name).kg, 23);
 });
 
 test("a locked target_kg wins over the log; without a kg the lock does nothing", () => {
