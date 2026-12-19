@@ -93,7 +93,7 @@ To build a block quickly, copy one week's rows, paste them below, then change th
 **Exercises tab:**
 
 - `video_url`: any YouTube link, including Shorts. If it's blank, the Video button searches YouTube for the exercise.
-- `primary_muscles`: comma-separated. These drive the "Target Muscles" cards.
+- `primary_muscles`: comma-separated. These drive the "Target muscles" row on Home: one chip per muscle with its sets, biggest first, scrolling sideways when there are many.
 - `secondary_muscles`: shown as outlined chips.
 - `bodyweight`: tick it to hide the kg box.
 - `cues`: shown under **Info**.

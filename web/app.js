@@ -234,15 +234,15 @@ function viewHome(d) {
         <span class="livego">Watch ${icon("next", 18)}</span></button>`
     : "";
 
+  // One row of small chips that scrolls sideways, so the exercise list starts on the first screen.
   const muscleCards = muscles.length
-    ? `<h2 class="h2">Target Muscles</h2>
-       <div class="mcards" data-keep="mcards">${muscles
+    ? `<h2 class="mlabel">Target muscles</h2>
+       <ul class="mchips" data-keep="mchips">${muscles
          .map(
-           (m) => `<div class="mcard"><div class="mfig">${muscleSvg(m.muscle)}</div>
-             <div class="mtext"><div class="mname">${esc(m.muscle)}</div>
-             <div class="msub">${plural(m.exercises, "exercise")}</div><div class="msub">${plural(m.sets, "set")}</div></div></div>`,
+           (m) => `<li class="mchip"><span class="mfig">${muscleSvg(m.muscle)}</span>
+             <span class="mtext"><span class="mname">${esc(m.muscle)}</span><span class="msub">${plural(m.sets, "set")}</span></span></li>`,
          )
-         .join("")}</div>`
+         .join("")}</ul>`
     : "";
 
   // Supersets are bracketed together under a label, so it's clear before the workout starts.

@@ -56,7 +56,10 @@ async function run(name, device) {
   await page.waitForSelector(".exlist");
   check((await page.textContent(".eyebrow")).includes("Session 2 of 4"), "demo opens on session 2 (session 1 already done)");
   check((await page.textContent(".title")).includes("Week 1 · Day B"), "shows Week 1 · Day B");
-  check((await page.locator(".mcard").count()) >= 3, "target muscle cards render");
+  check((await page.locator(".mchip").count()) >= 3, "target muscles render as chips");
+  const first = await page.locator(".exrow").first().boundingBox();
+  const cta = await page.locator("footer.cta").boundingBox();
+  check(first.y + first.height <= cta.y, "the first exercise shows above Start Workout without scrolling");
   check((await page.locator(".sslabel").count()) === 1 && (await page.locator(".exrow.ss").count()) === 2, "the superset is bracketed on the home screen");
   await shot("1-home");
 
