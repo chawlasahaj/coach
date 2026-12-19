@@ -198,7 +198,16 @@ svg.body .mus > .hl { fill: var(--accent); }
   background: var(--fill); text-decoration: none;
 }
 .thumb img, .tthumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.ini { font-weight: 700; font-size: 18px; color: var(--ink-3); }
+.tfig { position: absolute; inset: 4px 6px; }
+.tname {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 3px 5px;
+  font-size: 12px; line-height: 1.15; font-weight: 600; color: var(--ink-2); text-align: center;
+  background: var(--bg); background: color-mix(in srgb, var(--bg) 86%, transparent);
+}
+.tname > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.tthumb .tfig { bottom: 30px; }
+.tile.on .tname { color: var(--ink); }
+.tthumb .tdone { padding-bottom: 30px; }
 .thumb .play {
   position: absolute; right: 5px; bottom: 5px; width: 22px; height: 22px; border-radius: 50%;
   display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); color: #fff;
@@ -242,11 +251,10 @@ svg.body .mus > .hl { fill: var(--accent); }
   padding: 2px var(--gutter) 0; scroll-padding: 0 var(--gutter);
 }
 .tile { flex: none; display: flex; flex-direction: column; gap: 10px; }
-.tthumb { opacity: 0.55; }
-.tile.on .tthumb { opacity: 1; }
+.tthumb > .tfig, .tthumb > img { opacity: 0.55; }
+.tile.on .tthumb > .tfig, .tile.on .tthumb > img { opacity: 1; }
 .tbar { height: 5px; width: 64px; border-radius: 1px; background: var(--fill); }
 .tile.on .tbar { background: var(--primary); }
-.tile.complete .ini { opacity: 0; }
 .tdone {
   position: absolute; inset: 0; display: grid; place-items: center;
   background: rgba(0, 0, 0, 0.38); color: #fff;
@@ -368,7 +376,7 @@ input.cell:focus { outline: 2px solid var(--primary); outline-offset: 0; backgro
   width: 44px; height: 58px; border-radius: 6px; overflow: hidden; background: var(--fill);
 }
 .sthumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.sthumb .ini { font-size: 14px; }
+.sthumb .tfig { inset: 3px 4px; }
 .swaptext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .swaptext b { font-weight: 500; font-size: 17px; }
 .swaptext small { color: var(--ink-2); font-size: 14px; }

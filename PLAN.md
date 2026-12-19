@@ -34,7 +34,7 @@
   - [x] new personal bests on the finish screen
   - [x] target muscles as one row of small chips, so the exercise list starts on the first screen
   - pull-to-refresh
-  - better thumbnails for exercises without a video
+  - [x] better thumbnails for exercises without a video: a figure of the muscles it works, and a short name on the workout's exercise strip
 - [ ] **3 · Coach features:**
   - the flags guard from the PT memo (warn when a flagged movement's load goes up)
   - a weekly summary

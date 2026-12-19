@@ -162,9 +162,11 @@ function syncPill() {
   return `<button class="sync ${st.error ? "warn" : ""}" data-a="sync">${icon("cloud", 16)}<span>${label}</span></button>`;
 }
 
-function thumb(lib, name, extra = "") {
+// An exercise's picture: its video's thumbnail, over a figure of the muscles it works for when
+// there's no video (or it doesn't load). label: a short name on it, where the name isn't beside it.
+function thumb(lib, name, extra = "", label = false) {
   const t = L.thumbUrl(lib.video_url);
-  return `<span class="ini">${esc(L.initials(name))}</span>${t ? `<img src="${esc(t)}" alt="" loading="lazy">` : ""}${extra}`;
+  return `<span class="tfig">${muscleSvg(L.splitList(lib.primary_muscles))}</span>${t ? `<img src="${esc(t)}" alt="" loading="lazy">` : ""}${label ? `<span class="tname"><span>${esc(L.shortName(name))}</span></span>` : ""}${extra}`;
 }
 
 function chips(lib) {
@@ -398,7 +400,7 @@ function viewWorkout(d) {
       const complete = w.length > 0 && w.every((s) => s.done);
       const ss = L.supersetOf(a.exercises, i);
       const tile = `<button class="tile${i === a.idx ? " on" : ""}${complete ? " complete" : ""}" data-a="go" data-i="${i}" aria-label="${esc(e.name)}${complete ? ", done" : ""}${ss ? ", superset" : ""}">
-        <span class="tthumb">${thumb(libFor(d, e.name), e.name, complete ? `<span class="tdone">${icon("check", 18)}</span>` : "")}</span>
+        <span class="tthumb">${thumb(libFor(d, e.name), e.name, complete ? `<span class="tdone">${icon("check", 18)}</span>` : "", true)}</span>
         <span class="tbar"></span></button>`;
       return `${ss && ss.from === i ? '<span class="ssband">' : ""}${tile}${ss && ss.to === i ? "</span>" : ""}`;
     })
@@ -1869,7 +1871,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.sheet) closeSheet();
 });
 
-// Thumbnails that fail to load fall back to the exercise's initials.
+// Thumbnails that fail to load fall back to the muscle figure under them.
 document.addEventListener("error", (e) => {
   if (e.target && e.target.tagName === "IMG") e.target.remove();
 }, true);

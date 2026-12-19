@@ -57,6 +57,7 @@ async function run(name, device) {
   check((await page.textContent(".eyebrow")).includes("Session 2 of 4"), "demo opens on session 2 (session 1 already done)");
   check((await page.textContent(".title")).includes("Week 1 · Day B"), "shows Week 1 · Day B");
   check((await page.locator(".mchip").count()) >= 3, "target muscles render as chips");
+  check((await page.locator(".exrow .thumb .tfig svg.body").count()) === 4 && (await page.locator(".exrow .thumb .tfig .hl").count()) > 0, "exercise pictures show the muscles they work");
   const first = await page.locator(".exrow").first().boundingBox();
   const cta = await page.locator("footer.cta").boundingBox();
   check(first.y + first.height <= cta.y, "the first exercise shows above Start Workout without scrolling");
@@ -66,6 +67,7 @@ async function run(name, device) {
   await page.click("[data-a=start]");
   await page.waitForSelector(".srow");
   check((await page.textContent(".extitle")).trim() === "DB Hip Thrust", "workout starts on the first exercise");
+  check((await page.textContent(".tile.on .tname")).trim() === "Hip Thrust", "each exercise tile has a short name on it");
   check(!(await page.textContent(".shead")).includes("hand"), "one-dumbbell exercises just say kg");
   check((await page.locator(".srow").count()) === 4, "1 warm-up + 3 working sets");
   await shot("2-workout");
