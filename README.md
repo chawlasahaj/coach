@@ -124,6 +124,8 @@ The body diagram knows these muscles: Chest, Front Delts, Side Delts, Rear Delts
 
 **When a set is hard or easy**, the next set of that exercise moves straight away. Reps under the range, or 2 or more fewer in reserve than the set's RIR target, is hard: if the same weight still makes the bottom of the range at the target RIR, the next set keeps it with fewer reps, otherwise it drops to the weight that does (at least one step, at most a fifth). Reps in the range with 2 or more to spare is easy: more reps at the same weight while that stays near the range, otherwise one step up. Without RIR, only reps count: under the range is a step down, 2 or more over the top a step up. Bodyweight and assisted work move reps only; timed and distance sets don't move. The new numbers are pre-filled (marked ↓ or ↑ in the target column, with a line saying why), so typing over them still wins. Next time's targets still come from the top-weight sets, so a dropped set doesn't hold back progression.
 
+**New personal bests** show on the finish screen and after saving, at most one per exercise: a set heavier than any before ("25 kg × 10, up from 23 kg"), or more reps at a weight they've used before than ever at that weight or heavier ("12 reps at 25 kg, up from 10"). Bodyweight work, holds and carries without a load count the most reps, seconds or metres in one set. They're measured against every earlier working set in the Log, so the first time an exercise is done has none, and assisted work is left out.
+
 ## Seeing what they did
 
 - **Live:** open the client's link on your own phone while they train. Home shows "Workout in progress"; tap it to watch each set as they tick it (it refreshes every 15 seconds). It's read-only, so don't press Start Workout there.

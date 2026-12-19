@@ -18,6 +18,8 @@ const P = {
   swap: '<path d="M4 9h14l-3.5-3.5M20 15H6l3.5 3.5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   more: '<circle cx="12" cy="5" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="2" fill="currentColor" stroke="none"/>',
   next: '<path d="M5 12h14M13 6l6 6-6 6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  trophy:
+    '<path d="M7 4h10v5a5 5 0 01-10 0z" fill="currentColor" stroke="none"/><path d="M7 6H4v1a3.5 3.5 0 003.5 3.5M17 6h3v1a3.5 3.5 0 01-3.5 3.5M12 14v4.5M8 20h8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   cloud: '<path d="M7 18a4 4 0 01-.5-7.97A5.5 5.5 0 0117 8.5a4.5 4.5 0 01.5 9.5z" stroke-width="2" stroke-linejoin="round"/>',
 };
 

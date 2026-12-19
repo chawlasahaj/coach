@@ -11,6 +11,8 @@
   --accent: #2f6bff;
   --accent-soft: #e3ebff;
   --good: #33a165;
+  --good-soft: #e5f4eb;
+  --good-ink: #1f7a48;
   --warn: #b25417;
   --warn-soft: #fbeee5;
   --danger: #c3362b;
@@ -39,6 +41,8 @@
     --accent: #6f97ff;
     --accent-soft: #1d2744;
     --good: #5cc48c;
+    --good-soft: #17291f;
+    --good-ink: #6fd39d;
     --warn: #e09a63;
     --warn-soft: #2e2219;
     --danger: #ff6b5f;
@@ -384,6 +388,14 @@ input.cell:focus { outline: 2px solid var(--primary); outline-offset: 0; backgro
 .sumlist { list-style: none; margin: 14px 0 0; padding: 0; }
 .sumlist li { padding: 12px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
 .sname { font-weight: 500; }
+.bests {
+  width: 100%; margin: 8px 0 4px; padding: 14px 16px; border-radius: 14px;
+  background: var(--good-soft); text-align: left;
+}
+.bhead { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 700; color: var(--good-ink); }
+.bests ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.bests li { padding: 8px 0 0; display: flex; flex-direction: column; gap: 1px; }
+.bests .ssets { color: var(--ink); }
 .ssets { color: var(--ink-2); font-size: 15px; }
 .lbl { display: block; margin: 22px 0 8px; font-weight: 500; }
 .ta {

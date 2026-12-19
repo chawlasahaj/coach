@@ -527,7 +527,27 @@ function summarize(a) {
     if (done.length) lines.push({ name: e.name, sets: done });
   }
   const minutes = Math.max(1, Math.round((endOf(a) - Date.parse(a.started_at)) / 60000));
-  return { sets, volume: Math.round(volume), unticked, lines, minutes };
+  return { sets, volume: Math.round(volume), unticked, lines, minutes, bests: bestsOf(a, lines) };
+}
+
+// New personal bests today, against this client's earlier workouts (L.personalBests).
+function bestsOf(a, lines) {
+  const d = data();
+  if (!d) return [];
+  const ex = (n) => a.exercises.find((e) => e.name === n);
+  return L.personalBests(lines, d.log, {
+    instance: a.instance_id,
+    bodyweight: (n) => !!libFor(d, n).bodyweight,
+    unit: (n) => L.repsUnit(n, libFor(d, n), (ex(n) || {}).target),
+  });
+}
+
+function bestsBlock(bests) {
+  if (!bests || !bests.length) return "";
+  return `<section class="bests" aria-label="New personal bests">
+    <h2 class="bhead">${icon("trophy", 22)}<span>${bests.length === 1 ? "New personal best" : `${bests.length} new personal bests`}</span></h2>
+    <ul>${bests.map((b) => `<li><span class="sname">${esc(b.name)}</span><span class="ssets">${esc(L.bestText(b))}</span></li>`).join("")}</ul>
+  </section>`;
 }
 
 function stats(sum) {
@@ -551,6 +571,7 @@ function viewFinish(d) {
     <h1 class="title">${sum.sets ? `Nice work${name}` : "Nothing ticked yet"}</h1>
     <p class="sub">${esc(a.session_name)}</p>
     ${stats(sum)}
+    ${bestsBlock(sum.bests)}
     ${sum.unticked
       ? `<div class="callout warn">${plural(sum.unticked, "planned set")} not ticked. Unticked sets aren't saved.
           <button class="linkbtn" data-a="logAll">Log ${sum.unticked === 1 ? "it" : "them"} with the numbers shown</button></div>`
@@ -585,6 +606,7 @@ function viewDone() {
     <h1 class="title">Workout saved</h1>
     <p class="sub">${esc(s.session_name)}</p>
     ${stats(s)}
+    ${bestsBlock(s.bests)}
     <p class="sub syncline">${esc(syncLine())}</p>
     <button class="btn btn-primary" data-a="home">Done</button>
   </main>`;
