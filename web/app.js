@@ -350,9 +350,8 @@ const barKg = (lib) => (L.splitList(lib.equipment).some((q) => L.norm(q) === "ba
 // The pre-filled numbers for every set of an exercise (see L.prefills). After a ticked set
 // that was a struggle or clearly easy, the next set's numbers move (L.adjustNext).
 function suggestions(ex, last, lib, d = data()) {
-  const loads = d.log.filter((r) => L.norm(r.exercise) === L.norm(ex.name) && r.set_type !== "W").map((r) => r.kg);
   const opts = {
-    step: L.loadStep(lib, loads),
+    step: L.stepFor(ex.name, lib, d),
     name: ex.name,
     useRir: L.truthy(d.client.show_rir),
     unit: L.repsUnit(ex.name, lib, ex.target),
