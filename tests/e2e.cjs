@@ -199,6 +199,7 @@ async function run(name, device) {
   await page.click("[data-a=finish]");
   await page.waitForSelector(".stats");
   check((await page.textContent("[data-a=logAll]")).includes("numbers shown"), "finish offers to log the unticked sets");
+  check((await page.locator(".bests").count()) === 0, "no personal bests the first time an exercise is done");
   await page.fill("#fnote", "Felt strong today");
   await shot("7-finish");
   await page.click("[data-a=finishSave]");
@@ -352,6 +353,8 @@ async function run(name, device) {
   check((await page.textContent("#toast")).startsWith("Logged"), "log-all ticks the rest");
   check(await page.locator("[data-a=logAll]").count() === 0, "nothing left unticked after log-all");
   check(Number(await page.textContent(".stats div:nth-child(2) b")) > 1, "the summary counts the logged sets");
+  check((await page.textContent(".bests")).includes("60 reps at 12 kg, up from 11"), "finish shows a new personal best against last time");
+  await shot("7a-bests");
   await page.click("[data-a=backToWorkout]");
   await page.waitForSelector(".srow");
 

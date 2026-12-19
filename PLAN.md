@@ -31,6 +31,7 @@
 - [x] **Progress and blocks:** a Progress screen (sets and kg per week, block weeks done, each exercise's last and best top set with an estimated 1RM trend, warm-ups left out unless asked), a per-device plain mode (names and numbers only), and `blockRows` + `tools/block.mjs` to write a periodised block (set ramp, RIR taper, deloads, peak weeks) into Program rows.
 - [x] **Automatic progression:** the next working load comes from the log (reps + RIR against the target with RIR on; double progression without), deloads at 90% of the last normal week, the coach's `target_kg` only until there's history.
 - [ ] **2 · Polish from real use:**
+  - [x] new personal bests on the finish screen
   - pull-to-refresh
   - better thumbnails for exercises without a video
 - [ ] **3 · Coach features:**

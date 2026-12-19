@@ -95,3 +95,55 @@ test("blockRows ramps sets, tapers RIR, deloads and peaks", () => {
   assert.deepEqual([...rirs].sort((a, b) => b - a), rirs);
   assert.equal(Math.min(...rirs), 1);
 });
+
+test("personalBests: heavier, more reps at a weight, and no-load bests", () => {
+  const log = [
+    { instance_id: "a", date: "2026-12-01", exercise: "Press", set_type: "W", set_no: 1, kg: 30, reps: 5 },
+    { instance_id: "a", date: "2026-12-01", exercise: "Press", set_type: "N", set_no: 1, kg: 23, reps: 10 },
+    { instance_id: "a", date: "2026-12-01", exercise: "Press", set_type: "N", set_no: 2, kg: 25, reps: 8 },
+    { instance_id: "a", date: "2026-12-01", exercise: "Plank", set_type: "N", set_no: 1, kg: "", reps: 45 },
+    { instance_id: "a", date: "2026-12-01", exercise: "Push-Up", set_type: "N", set_no: 1, kg: "", reps: 12 },
+    { instance_id: "a", date: "2026-12-01", exercise: "Carry", set_type: "N", set_no: 1, kg: 12.5, reps: 30 },
+    { instance_id: "a", date: "2026-12-01", exercise: "Assisted Pull-Up", set_type: "N", set_no: 1, kg: 30, reps: 5 },
+    // Today's own rows, already in the log once ticked, never count against today.
+    { instance_id: "t", date: "2026-12-08", exercise: "Press", set_type: "N", set_no: 1, kg: 27.5, reps: 8 },
+  ];
+  const opts = {
+    instance: "t",
+    bodyweight: (n) => n === "Push-Up",
+    unit: (n) => (n === "Plank" ? "sec" : n === "Carry" ? "m" : "reps"),
+  };
+  const pb = (name, sets) => L.personalBests([{ name, sets }], log, opts);
+
+  // Heavier than any working set before (the 30 kg warm-up doesn't count).
+  assert.deepEqual(pb("Press", [{ kg: "27.5", reps: "8" }, { kg: "25", reps: "9" }]), [
+    { name: "Press", kind: "kg", kg: 27.5, reps: 8, was: 25, unit: "reps" },
+  ]);
+  // More reps at 25 than ever at 25 or heavier.
+  assert.deepEqual(pb("Press", [{ kg: "23", reps: "10" }, { kg: "25", reps: "9" }]), [
+    { name: "Press", kind: "reps", kg: 25, reps: 9, was: 8, unit: "reps" },
+  ]);
+  // 11 at 23 is a best: the heavier 25 kg was only done for 8.
+  assert.equal(pb("Press", [{ kg: "23", reps: "11" }])[0].was, 10);
+  // A weight never used before isn't a rep best; the same as before isn't a best at all.
+  assert.deepEqual(pb("Press", [{ kg: "24", reps: "12" }]), []);
+  assert.deepEqual(pb("Press", [{ kg: "23", reps: "10" }, { kg: "25", reps: "8" }]), []);
+  // No load: more reps, seconds or metres in one set.
+  assert.deepEqual(pb("Plank", [{ kg: "", reps: "60" }]), [{ name: "Plank", kind: "reps", kg: null, reps: 60, was: 45, unit: "sec" }]);
+  assert.equal(pb("Push-Up", [{ kg: "", reps: "15" }])[0].reps, 15);
+  // A carry counts when it's heavier, not when it's longer at the same weight.
+  assert.equal(pb("Carry", [{ kg: "15", reps: "30" }])[0].kind, "kg");
+  assert.deepEqual(pb("Carry", [{ kg: "12.5", reps: "40" }]), []);
+  // First time, assisted work, and load on one side only: nothing.
+  assert.deepEqual(pb("Leg Press", [{ kg: "50", reps: "10" }]), []);
+  assert.deepEqual(pb("Assisted Pull-Up", [{ kg: "20", reps: "8" }]), []);
+  assert.deepEqual(pb("Press", [{ kg: "", reps: "20" }]), []);
+});
+
+test("bestText says what the best is and what it beat", () => {
+  assert.equal(L.bestText({ kind: "kg", kg: 27.5, reps: 8, was: 25, unit: "reps" }), "27.5 kg × 8, up from 25 kg");
+  assert.equal(L.bestText({ kind: "reps", kg: 25, reps: 9, was: 8, unit: "reps" }), "9 reps at 25 kg, up from 8");
+  assert.equal(L.bestText({ kind: "reps", kg: null, reps: 60, was: 45, unit: "sec" }), "60 s, up from 45 s");
+  assert.equal(L.bestText({ kind: "reps", kg: null, reps: 15, was: 12, unit: "reps" }), "15 reps, up from 12 reps");
+  assert.equal(L.bestText({ kind: "kg", kg: 15, reps: 30, was: 12.5, unit: "m" }), "15 kg for 30 m, up from 12.5 kg");
+});

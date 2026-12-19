@@ -939,6 +939,72 @@ export function e1rm(kg, reps) {
   return r === 1 ? k : Math.round(k * (1 + r / 30) * 10) / 10;
 }
 
+// New personal bests in today's workout: at most one per exercise, against every earlier
+// working set of it (warm-ups and today's own rows left out). An exercise done for the first
+// time has none, so a first workout isn't a page of "bests".
+//   kg:   a set heavier than any before.
+//   reps: more reps at a weight done before than ever at that weight or heavier.
+//   With no load (bodyweight work, holds, carries): more reps, seconds or metres in one set.
+// Assisted work, where less kg is harder, is left out.
+//   exercises: [{ name, sets: [{ kg, reps }] }], today's ticked working sets
+//   opts:      { instance: today's instance_id, bodyweight(name), unit(name) }
+// Returns [{ name, kind: "kg" | "reps", kg, reps, was, unit }]; was is the old best.
+export function personalBests(exercises, log, opts = {}) {
+  const { instance = null, bodyweight = () => false, unit = () => "reps" } = opts;
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const out = [];
+  for (const ex of exercises || []) {
+    if (assisted(ex.name)) continue;
+    const before = performances(log, ex.name, instance)
+      .flatMap((p) => p.sets)
+      .map((s) => ({ kg: numOrNull(s.kg), reps: numOrNull(s.reps) }));
+    if (!before.length) continue;
+    const today = (ex.sets || [])
+      .map((s) => ({ kg: numOrNull(s.kg), reps: numOrNull(s.reps) }))
+      .filter((s) => s.reps != null && s.reps > 0);
+    if (!today.length) continue;
+    const u = unit(ex.name);
+    const kgNow = today.some((s) => s.kg > 0);
+    const kgBefore = before.some((s) => s.kg > 0);
+    if (bodyweight(ex.name) || (!kgNow && !kgBefore)) {
+      const best = Math.max(...today.map((s) => s.reps));
+      const was = Math.max(0, ...before.map((s) => s.reps || 0));
+      if (was > 0 && best > was) out.push({ name: ex.name, kind: "reps", kg: null, reps: best, was, unit: u });
+      continue;
+    }
+    if (!kgNow || !kgBefore) continue; // load on one side only: nothing fair to compare
+    const heaviest = Math.max(...before.map((s) => s.kg || 0));
+    const top = today.reduce((b, s) => ((s.kg || 0) > (b.kg || 0) || (s.kg === b.kg && s.reps > b.reps) ? s : b));
+    if (r2(top.kg) > r2(heaviest)) {
+      out.push({ name: ex.name, kind: "kg", kg: top.kg, reps: top.reps, was: heaviest, unit: u });
+      continue;
+    }
+    if (u !== "reps") continue; // a carry or a hold only counts when it's heavier
+    // Rep bests, heaviest weight first: beaten at no weight as heavy or heavier before.
+    const rep = today
+      .filter((s) => s.kg > 0 && before.some((b) => r2(b.kg) === r2(s.kg)))
+      .filter((s) => !before.some((b) => r2(b.kg) >= r2(s.kg) && (b.reps || 0) >= s.reps))
+      .sort((a, b) => b.kg - a.kg || b.reps - a.reps)[0];
+    if (rep) {
+      const was = Math.max(...before.filter((b) => r2(b.kg) === r2(rep.kg)).map((b) => b.reps || 0));
+      out.push({ name: ex.name, kind: "reps", kg: rep.kg, reps: rep.reps, was, unit: u });
+    }
+  }
+  return out;
+}
+
+// A personal best as a line: "25 kg × 10, up from 23 kg", "12 reps at 25 kg, up from 10",
+// "60 s, up from 45 s".
+export function bestText(pb) {
+  const u = { reps: " reps", sec: " s", m: " m" }[pb.unit] || " reps";
+  if (pb.kind === "kg") {
+    const what = pb.unit === "reps" || !pb.unit ? ` × ${pb.reps}` : ` for ${pb.reps}${u}`;
+    return `${fmtNum(pb.kg)} kg${what}, up from ${fmtNum(pb.was)} kg`;
+  }
+  if (pb.kg != null) return `${pb.reps} reps at ${fmtNum(pb.kg)} kg, up from ${pb.was}`;
+  return `${pb.reps}${u}, up from ${pb.was}${u}`;
+}
+
 // Monday of the week a local YYYY-MM-DD date falls in, as YYYY-MM-DD.
 export function weekStart(ymd) {
   const [y, m, d] = String(ymd).slice(0, 10).split("-").map(Number);
