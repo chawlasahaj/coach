@@ -13,7 +13,7 @@
 | A private link per person, no passwords | Three users. The link is remembered on the device. The data is sets and reps, never health forms. |
 | Offline first | Every set is saved on the device the moment it's ticked and synced when there's signal. A workout survives closing the app. |
 | Sessions in order, not by weekday | A missed day doesn't skip anything. The plan waits for the client. |
-| RIR asked after each working set, in words | "How many more could you have done?" with 0 to 5+ buttons. Can be switched off per client (`show_rir`). |
+| RIR asked after each working set, in words | "How many more could you have done?" with 0 to 5+ buttons. With a target RIR the box is pre-filled and ticking logs it without asking. Coloured red (0-1), yellow (2-3), green (4+). Can be switched off per client (`show_rir`). |
 | Boxes come pre-filled | Set 1 starts at a load set from last time's log (reps and RIR against the target), or the coach's target load before there's any; each later set copies the set before it. The numbers look like real values, so ticking is usually all it takes. Tapping a box selects it, so typing replaces it. |
 | No client data in this repo | The repo is public. |
 

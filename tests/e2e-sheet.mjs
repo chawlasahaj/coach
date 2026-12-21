@@ -87,6 +87,7 @@ try {
   await page.fill('input[data-si="1"][data-f="kg"]', "9");
   await page.fill('input[data-si="1"][data-f="reps"]', "12");
   await page.click('.chk[data-si="1"]');
+  await page.click('.cell.rir[data-si="1"]');
   await page.click('.rirbtn[data-v="3"]');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem(`wt.queue.${new URL(location.href).searchParams.get("u")}`) || "[]").length === 0, null, { timeout: 8000 });
   let log = rowsOf(env.sheets.get("Log"));
@@ -95,8 +96,7 @@ try {
 
   // Lose signal, finish, then get it back.
   await ctx.setOffline(true);
-  await page.click('.chk[data-si="2"]');
-  await page.click('.rirbtn[data-v="2"]');
+  await page.click('.chk[data-si="2"]'); // logs the pre-filled RIR
   await page.click("[data-a=menu]");
   await page.click(".panel [data-a=finish]");
   await page.click("[data-a=finishSave]");
