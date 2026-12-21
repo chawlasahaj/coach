@@ -90,7 +90,12 @@ async function run(name, device) {
   check((await box(2, "reps").inputValue()) === "11" && (await box(3, "reps").inputValue()) === "11", "reps follow too");
   check((await box(0, "kg").inputValue()) === "5", "set 1 doesn't move the warm-up");
   await shot("2a-prefilled");
+  check((await page.getAttribute('.cell.rir[data-si="1"]', "class")).includes("t-mid"), "the pre-filled RIR is coloured yellow");
   await page.click('.chk[data-si="1"]');
+  await page.waitForTimeout(300);
+  check((await page.locator(".rirgrid").count()) === 0, "a pre-filled RIR doesn't ask again on the tick");
+  check((await page.textContent('.cell.rir[data-si="1"]')).trim() === "2", "the pre-filled RIR is logged with the set");
+  await page.click('.cell.rir[data-si="1"]');
   await page.waitForSelector(".rirgrid");
   await page.waitForTimeout(400);
   await shot("3-rir");
@@ -101,10 +106,14 @@ async function run(name, device) {
   check((await page.textContent(".nudge")).includes("Right on target"), "effort nudge confirms an on-target set");
   await page.click('.cell.rir[data-si="1"]');
   await page.click('.rirbtn[data-v="4"]');
+  check((await page.getAttribute('.cell.rir[data-si="1"]', "class")).includes("t-easy"), "RIR 4 is coloured green");
   check((await page.textContent(".nudge")).includes("That set was easy. Next set: 12 kg × 12."), "an easy set makes the next one harder");
   check((await page.textContent("#toast")).includes("Next set: 12 kg × 12"), "the nudge also pops up, in case the line is scrolled away");
   check((await box(2, "reps").inputValue()) === "12" && (await pre(2, "reps")), "and set 2 is pre-filled with it, still a suggestion");
   check((await page.locator(".srow").nth(2).textContent()).includes("↑"), "the target column marks the change");
+  await page.click('.cell.rir[data-si="1"]');
+  await page.click('.rirbtn[data-v="1"]');
+  check((await page.getAttribute('.cell.rir[data-si="1"]', "class")).includes("t-hard"), "RIR 1 is coloured red");
   await page.click('.cell.rir[data-si="1"]');
   await page.click('.rirbtn[data-v="2"]');
   check((await box(2, "kg").inputValue()) === "12" && (await box(2, "reps").inputValue()) === "11", "after the tick, set 2 shows what set 1 was logged at");
@@ -125,11 +134,10 @@ async function run(name, device) {
   check((await box(3, "reps").inputValue()) === "9", "the first key replaces a pre-fill even without the selection");
   // A pre-filled set ticked then unticked goes back to following the set above.
   await page.click('.chk[data-si="2"]');
-  await page.waitForSelector(".rirgrid");
-  await page.click('.panel [data-a=setRir][data-v=""]');
   check((await page.locator(".srow.done").count()) === 3, "a pre-filled set ticks without typing");
   await page.click('.chk[data-si="2"]');
   check((await page.locator(".srow.done").count()) === 2 && (await pre(2, "kg")), "unticked, it's pre-filled again");
+  check((await page.locator('.cell.rir[data-si="2"] .ph').count()) === 1, "and its RIR goes back to the grey pre-fill");
   // Editing set 1 moves set 2 but never a box the client typed in.
   await kg.fill("13");
   check((await box(2, "kg").inputValue()) === "13", "set 2 follows an edit to set 1");
@@ -162,8 +170,6 @@ async function run(name, device) {
   else await page.click(".backdrop", { position: { x: 10, y: 10 } });
   check((await page.textContent("[data-rest]")).trim() === "0:00", "no rest running before the superset set");
   await page.click('.chk[data-si="0"]');
-  await page.waitForSelector(".rirgrid");
-  await page.click('.rirbtn[data-v="2"]');
   check((await page.textContent("[data-rest]")).trim() !== "0:00", "the timer runs after a superset's first exercise");
   check((await page.textContent(".cta .btn")).includes("Superset: Seated DB Shoulder Press"), "after a set, the main button points at the partner");
   await shot("2b-superset");
@@ -250,7 +256,6 @@ async function run(name, device) {
   check((await page.locator('input[data-f="kg"]').count()) === 0, "a bodyweight swap hides the kg boxes");
   await shot("11-swapped");
   await page.click('.chk[data-si="1"]');
-  await page.click('.rirbtn[data-v="2"]');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("wt.demo.db")).log.some((r) => r.exercise === "Glute Bridge" && r.swapped_from === "DB Hip Thrust"), null, { timeout: 5000 });
   check(true, "the logged set records the swap");
   await page.click("[data-a=swap]");

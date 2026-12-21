@@ -848,3 +848,19 @@ test("a workout is stale after 3 hours with nothing ticked", () => {
   assert.equal(L.lastActivity({ started_at: "2026-11-27T05:36:00.000Z", exercises: [] }), "2026-11-27T05:36:00.000Z");
   assert.equal(L.isStale(null), false);
 });
+
+test("rirPrefill logs the coach's RIR for the set, the low end of a range", () => {
+  assert.equal(L.rirPrefill({ rir: "2" }, 1), "2");
+  assert.equal(L.rirPrefill({ rir: "1-2" }, 3), "1");
+  assert.equal(L.rirPrefill({ rir: "1, 2, 3" }, 2), "2");
+  assert.equal(L.rirPrefill({ rir: "1, 2, 3" }, 5), "3");
+  assert.equal(L.rirPrefill({ rir: "6" }, 1), "5");
+  assert.equal(L.rirPrefill({ rir: "" }, 1), "");
+  assert.equal(L.rirPrefill({ rir: "hard" }, 1), "");
+});
+
+test("rirTone colours RIR 0-1 red, 2-3 yellow, 4+ green", () => {
+  assert.deepEqual(["0", "1", "2", "3", "4", "5"].map(L.rirTone), ["hard", "hard", "mid", "mid", "easy", "easy"]);
+  assert.equal(L.rirTone(""), "");
+  assert.equal(L.rirTone("–"), "");
+});

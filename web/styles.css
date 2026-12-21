@@ -16,6 +16,12 @@
   --warn: #b25417;
   --warn-soft: #fbeee5;
   --danger: #c3362b;
+  --rir-hard: #c3362b;
+  --rir-hard-soft: #fbe6e4;
+  --rir-mid: #8f6400;
+  --rir-mid-soft: #fdf0c7;
+  --rir-easy: #1f7a48;
+  --rir-easy-soft: #e5f4eb;
   --primary: #111111;
   --on-primary: #ffffff;
   --body-fill: #f3f3f3;
@@ -46,6 +52,12 @@
     --warn: #e09a63;
     --warn-soft: #2e2219;
     --danger: #ff6b5f;
+    --rir-hard: #ff7b70;
+    --rir-hard-soft: #3a1d1b;
+    --rir-mid: #ecc45c;
+    --rir-mid-soft: #332a12;
+    --rir-easy: #6fd39d;
+    --rir-easy-soft: #17291f;
     --primary: #f3f3f3;
     --on-primary: #111111;
     --body-fill: #1d1d20;
@@ -342,6 +354,14 @@ input.cell:focus { outline: 2px solid var(--primary); outline-offset: 0; backgro
 .chk.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .srow.done .badge, .srow.done .tgt { opacity: 0.45; }
 .srow.done .cell { background: var(--fill-2); color: var(--ink-3); }
+/* RIR by effort: 0-1 red, 2-3 yellow, 4+ green. Logged values (ticked sets too) are filled in;
+   the pre-fill shows the colour faintly until the set is ticked. */
+.cell.rir.t-hard { --rt: var(--rir-hard); --rs: var(--rir-hard-soft); }
+.cell.rir.t-mid { --rt: var(--rir-mid); --rs: var(--rir-mid-soft); }
+.cell.rir.t-easy { --rt: var(--rir-easy); --rs: var(--rir-easy-soft); }
+.srow .cell.rir[class*="t-"] { background: var(--rs); color: var(--rt); font-weight: 600; }
+.srow .cell.rir.pre[class*="t-"] { background: var(--fill); font-weight: 400; }
+.srow .cell.rir[class*="t-"] .ph { color: var(--rt); opacity: 0.55; }
 .shake { animation: shake 0.35s; }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 

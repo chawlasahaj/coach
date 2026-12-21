@@ -365,6 +365,21 @@ export function rirFor(target, n) {
 
 const perSetRir = (target) => String(target.rir ?? "").includes(",");
 
+// The RIR a working set is logged with when it's ticked without one: the coach's target for
+// set n, the low end of a range ("1-2" logs 1), so a guess never makes the load climb. "" when
+// there's no single number to log, and then the app asks.
+export function rirPrefill(target, n) {
+  const r = rirRange(rirFor(target, n));
+  return r ? String(Math.min(r.lo, 5)) : "";
+}
+
+// Colour for an RIR in the set table: 0-1 red, 2-3 yellow, 4 and 5+ green.
+export function rirTone(v) {
+  const r = numOrNull(v);
+  if (r == null || r < 0) return "";
+  return r <= 1 ? "hard" : r <= 3 ? "mid" : "easy";
+}
+
 const rirText = (r) => (r >= 5 ? "5+" : String(r));
 
 // One line under the set count that steers effort towards the coach's RIR: from the

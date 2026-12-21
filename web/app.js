@@ -443,8 +443,10 @@ function viewWorkout(d) {
         muted = col === "No target";
       }
       const n = s.type === "W" ? "W" : nums[i];
+      // Coloured by effort: what's logged, else what ticking would log.
+      const tone = L.rirTone(s.rir !== "" ? s.rir : s.type === "W" ? "" : L.rirPrefill(ex.target, nums[i]));
       const rirCell = showRir
-        ? `<button class="cell rir" data-a="rir" data-si="${i}" aria-label="Set ${n} reps in reserve">${
+        ? `<button class="cell rir${tone ? ` t-${tone}` : ""}${s.rir === "" ? " pre" : ""}" data-a="rir" data-si="${i}" aria-label="Set ${n} reps in reserve">${
             s.rir !== "" ? esc(s.rir === "5" ? "5+" : s.rir) : `<span class="ph">${esc(s.type === "W" ? "–" : L.rirFor(ex.target, nums[i]) || "–")}</span>`
           }</button>`
         : "";
@@ -1151,6 +1153,14 @@ function commitSuggestion(ex, si, d) {
   const s = ex.sets[si];
   s.prefilled = ["kg", "reps"].filter((f) => s[f] === "" && v[f] !== "");
   for (const f of s.prefilled) s[f] = v[f];
+  // The greyed RIR counts too, so ticking doesn't ask for it again.
+  if (L.truthy(d.client.show_rir) && s.type === "N" && s.rir === "") {
+    const r = L.rirPrefill(ex.target, numbering(ex)[si]);
+    if (r !== "") {
+      s.rir = r;
+      s.prefilled.push("rir");
+    }
+  }
   return null;
 }
 
@@ -1494,6 +1504,7 @@ const A = {
     const ex = cur();
     const s = ex.sets[S.sheet.si];
     s.rir = el.dataset.v;
+    s.prefilled = (s.prefilled || []).filter((f) => f !== "rir"); // chosen now, not pre-filled
     if (s.done) queueExercise(S.active.idx);
     saveActive();
     S.sheet = null;
