@@ -142,7 +142,7 @@ The body diagram knows these muscles: Chest, Front Delts, Side Delts, Rear Delts
 
 - **Plan edits** show up the next time the client opens the app.
 - **After editing `Code.gs`:** paste it into Apps Script, run **setup** once (it adds any new columns and dropdowns), then **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Making a *new* deployment changes the URL; editing the existing one keeps it.
-- **App changes:** merge to `main`; the workflow tests and republishes. Phones pick up the new version the next time it's opened, occasionally the time after.
+- **App changes:** merge to `main`; the workflow tests and republishes. Phones pick up the new version the first time the app is opened or brought back to the front: it reloads itself a moment later, or, mid-workout, the next time the phone is unlocked.
 - **Renaming the app:** change "Coach Sahaj" in `web/config.js`, `web/index.html` and `web/manifest.webmanifest`.
 - **A link leaks:** clear that client's `token` in Clients and make a new link.
 

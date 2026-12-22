@@ -985,6 +985,8 @@ function render() {
   });
   document.body.dataset.view = S.view;
   renderSheet();
+  // Back on a quiet screen (say, home after a workout) with a new version waiting: take it now.
+  if (updateReady && quietMoment()) setTimeout(applyUpdate, 0);
 }
 
 function scrollTop() {
@@ -1886,11 +1888,46 @@ document.addEventListener("error", (e) => {
   if (e.target && e.target.tagName === "IMG") e.target.remove();
 }, true);
 
+/* ---------- new versions ---------- */
+
+// The service worker serves the app from its cache and fetches the newest files behind it,
+// then says when they differ (sw.js). The page then reloads into them: straight away when
+// nothing is in progress on screen, else the next time the app comes back to the front.
+// Workouts, the rest timer and unsent sets are all saved on the phone, so a reload loses nothing.
+let updateReady = false;
+let checkedAt = 0;
+
+function quietMoment() {
+  const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  return !S.sheet && !typing && !["workout", "finish", "done"].includes(S.view);
+}
+
+function applyUpdate() {
+  if (!updateReady || document.visibilityState !== "visible") return false;
+  // Never more than once a minute, in case a file keeps coming back different.
+  if (Date.now() - Number(sessionStorage.getItem("wt.reloadedAt") || 0) < 60000) return false;
+  sessionStorage.setItem("wt.reloadedAt", String(Date.now()));
+  saveActive();
+  location.reload();
+  return true;
+}
+
+// A page left open for days asks for nothing, so it asks the service worker to look.
+function checkForUpdate() {
+  if (Date.now() - checkedAt < 10 * 60000 || !("serviceWorker" in navigator)) return;
+  checkedAt = Date.now();
+  const sw = navigator.serviceWorker.controller;
+  if (sw) sw.postMessage({ type: "wt-check" });
+  navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+}
+
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     saveActive();
     return;
   }
+  if (applyUpdate()) return;
+  checkForUpdate();
   if ((S.view === "workout" || S.view === "home") && checkStale()) {
     render();
     return;
@@ -2018,6 +2055,11 @@ function sleep() {
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    if (!e.data || e.data.type !== "wt-updated") return;
+    updateReady = true;
+    if (quietMoment()) applyUpdate();
+  });
 }
 
 init();

@@ -2,7 +2,7 @@
 // the app opens instantly at the gym and picks up a new deploy on the next launch.
 // Calls to the Google Sheet are never cached here (the app keeps its own copy).
 
-const CACHE = "wt-shell-v7";
+const CACHE = "wt-shell-v8";
 const RUNTIME = "wt-runtime-v1";
 const SHELL = [
   "./",
@@ -29,10 +29,47 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      // Every github.io project site shares one origin and so one cache store: only clear this app's.
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("wt-") && k !== CACHE && k !== RUNTIME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
+      .then((keys) => {
+        // Every github.io project site shares one origin and so one cache store: only clear this app's.
+        const old = keys.filter((k) => k.startsWith("wt-") && k !== CACHE && k !== RUNTIME);
+        return Promise.all(old.map((k) => caches.delete(k))).then(() => old.length > 0);
+      })
+      .then((upgraded) => self.clients.claim().then(() => upgraded && announce())),
   );
+});
+
+// Tells open pages that newer app files are in the cache, so they can reload into them.
+// app.js picks the moment, so a workout in progress isn't interrupted.
+function announce() {
+  return self.clients.matchAll({ type: "window" }).then((list) => list.forEach((c) => c.postMessage({ type: "wt-updated" })));
+}
+
+function differs(a, b) {
+  if (!a || !b || !b.ok) return Promise.resolve(false);
+  return Promise.all([a.text(), b.text()]).then(([x, y]) => x !== y, () => false);
+}
+
+// Checks every app file against the server (the page asks when it comes back to the front,
+// because a page left open for days makes no requests of its own).
+function checkShell() {
+  return caches.open(CACHE).then((cache) =>
+    Promise.all(
+      SHELL.map((u) =>
+        cache.match(u, { ignoreSearch: true }).then((hit) =>
+          fetch(u, { cache: "no-cache" })
+            .then((res) => {
+              if (!res.ok) return false;
+              return differs(hit && hit.clone(), res.clone()).then((changed) => cache.put(u, res).then(() => changed));
+            })
+            .catch(() => false),
+        ),
+      ),
+    ).then((changed) => changed.some(Boolean) && announce()),
+  );
+}
+
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "wt-check") e.waitUntil(checkShell());
 });
 
 function unwrap(res) {
@@ -40,12 +77,18 @@ function unwrap(res) {
   return res.blob().then((body) => new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }));
 }
 
-function staleWhileRevalidate(req, cacheName, opts) {
+// watch: this is an app file, so ask the server past the browser's own cache and, when the
+// copy that was served turns out to be old, tell the page (see announce).
+function staleWhileRevalidate(req, cacheName, opts, watch = false) {
   return caches.open(cacheName).then((cache) =>
     cache.match(req, opts).then((hit) => {
-      const fresh = fetch(req)
+      const before = watch && hit ? hit.clone() : null;
+      const fresh = fetch(req, watch ? { cache: "no-cache" } : undefined)
         .then((res) => {
-          if (res && (res.ok || res.type === "opaque")) cache.put(req, res.clone());
+          if (res && (res.ok || res.type === "opaque")) {
+            cache.put(req, res.clone());
+            if (before) differs(before, res.clone()).then((changed) => changed && announce());
+          }
           return res;
         })
         .catch(() => hit);
@@ -65,8 +108,8 @@ self.addEventListener("fetch", (e) => {
     const isPage = req.mode === "navigate";
     e.respondWith(
       isPage
-        ? staleWhileRevalidate(new Request("./"), CACHE).then((r) => (r ? unwrap(r) : fetch(req)))
-        : staleWhileRevalidate(req, CACHE, { ignoreSearch: true }),
+        ? staleWhileRevalidate(new Request("./"), CACHE, undefined, true).then((r) => (r ? unwrap(r) : fetch(req)))
+        : staleWhileRevalidate(req, CACHE, { ignoreSearch: true }, /\.(js|css)$/.test(url.pathname)),
     );
     return;
   }

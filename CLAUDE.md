@@ -46,7 +46,7 @@ tests/                logic and Apps Script unit tests, Playwright end-to-end
 
 ## Deploying
 
-- **The app:** GitHub Pages publishes from `main` (`.github/workflows/pages.yml`). Clients get a new version the second time they open the app, because the service worker refreshes its cache in the background.
+- **The app:** GitHub Pages publishes from `main` (`.github/workflows/pages.yml`). The service worker serves the cached app, refreshes it in the background and tells the page when a file changed; the page then reloads itself (at once on a quiet screen, mid-workout the next time it comes back to the front). A page brought back after a while asks the service worker to check.
 - **The Apps Script:** changes to `Code.gs` only take effect after the coach pastes it into Extensions → Apps Script and deploys a **new version** (Deploy → Manage deployments → Edit → New version). Say so whenever a change needs it, and keep the app working against the old script until then.
 - **What needs a redeploy:** every Exercises column except `avoid_for` reaches the app automatically, so new library columns don't. New Program, Log or Sessions fields do, because those lists are fixed in `Code.gs`.
 - Claude can't reach `script.google.com` or `github.io` from the cloud container, so the live deployment can't be checked from here.
