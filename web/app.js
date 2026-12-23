@@ -3,7 +3,6 @@ import * as L from "./logic.js";
 import * as api from "./api.js";
 import { muscleSvg } from "./body.js";
 import { icon } from "./icons.js";
-import { chime } from "./sound.js";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet");
@@ -1043,7 +1042,6 @@ function startWorkout(n) {
   });
   S.finishNote = "";
   saveActive();
-  unlockAudio();
   S.view = "workout";
   render();
   scrollTop();
@@ -1299,7 +1297,6 @@ const A = {
     openSheet({ type: "menu" });
   },
   rest() {
-    unlockAudio();
     const r = S.active.rest;
     if (r && restInfo().phase === "over") {
       r.seen = true;
@@ -1309,7 +1306,6 @@ const A = {
     openSheet({ type: "rest" });
   },
   async notifyToggle() {
-    unlockAudio();
     if (notifyOn()) {
       api.LS.set(NOTIFY_KEY, false);
     } else {
@@ -1320,10 +1316,9 @@ const A = {
     }
     if (S.sheet && S.sheet.type === "rest") openSheet({ type: "rest" });
   },
-  // From the rest sheet: plays the rest's-up chime now, so the volume can be set by it.
-  testSound() {
-    unlockAudio();
-    beep();
+  // From the rest sheet: shows the rest's-up flash now, so clients know what to look for.
+  testFlash() {
+    flash();
   },
   restAdj(el) {
     const r = S.active.rest;
@@ -1431,7 +1426,6 @@ const A = {
     render();
   },
   tick(el) {
-    unlockAudio();
     const d = data();
     const si = Number(el.dataset.si);
     const ex = cur();
@@ -1936,32 +1930,10 @@ document.addEventListener("visibilitychange", () => {
   if (S.view === "home" && Date.now() - S.fetchedAt > 5 * 60000) refresh();
 });
 
-/* ---------- timers, sound, screen ---------- */
+/* ---------- timers, screen ---------- */
 
-// Browsers only let a page make sound after a tap, and iPhones pause the sound engine whenever
-// the app goes to the background. So every tap wakes it up again, ready for the next alert.
-let actx = null;
-function unlockAudio() {
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state !== "running") actx.resume().catch(() => {});
-  } catch {
-    actx = null;
-  }
-}
-document.addEventListener("pointerdown", () => S.view === "workout" && unlockAudio(), true);
-
-// The chime (sound.js) plays alongside music; an iPhone on silent mutes it.
-function beep() {
-  if (!actx) return;
-  const play = () => chime(actx);
-  if (actx.state !== "running") {
-    actx.resume().then(play, () => {});
-    return;
-  }
-  play();
-}
-
+// Rest's-up is silent on purpose: the screen flashes amber (and Android phones buzz), so the
+// alert never cuts into music or the gym.
 function tickTimers() {
   const a = S.active;
   if (!a) return;
@@ -1990,7 +1962,6 @@ function tickTimers() {
 
 function restAlert(hidden) {
   if (!hidden) {
-    beep();
     flash();
     toast("Rest's up. Next set!");
   }
@@ -2019,21 +1990,21 @@ const notifyOn = () => canNotify() && Notification.permission === "granted" && !
 function notifyRest() {
   if (!notifyOn()) return;
   navigator.serviceWorker.ready
-    .then((reg) => reg.showNotification("Rest's up", { body: "Time for your next set.", tag: "rest", renotify: true, icon: "icons/icon-192.png", data: { url: location.href } }))
+    .then((reg) => reg.showNotification("Rest's up", { body: "Time for your next set.", tag: "rest", silent: true, icon: "icons/icon-192.png", data: { url: location.href } }))
     .catch(() => {});
 }
 
-// Under the rest timer: how the alert works, a button to hear the chime and set the volume by
-// it, and (where it can work) the notification switch.
+// Under the rest timer: how the alert works, a button to see the flash, and (where it can
+// work) the notification switch.
 function alertBlock() {
-  const test = `<button class="btn btn-ghost" data-a="testSound">${icon("play", 18)}<span>Play the sound</span></button>`;
-  if (!canNotify()) return `<p class="sh-p small">You'll hear a chime when rest is up. Keep this screen open with your sound on.</p>${test}`;
+  const test = `<button class="btn btn-ghost" data-a="testFlash">${icon("play", 18)}<span>Show the flash</span></button>`;
+  if (!canNotify()) return `<p class="sh-p small">The screen flashes amber when rest is up. No sound. Keep this screen open.</p>${test}`;
   if (Notification.permission === "denied") {
-    return `<p class="sh-p small">You'll hear a chime when rest is up. Notifications are blocked for this site in your browser settings.</p>${test}`;
+    return `<p class="sh-p small">The screen flashes amber when rest is up. No sound. Notifications are blocked for this site in your browser settings.</p>${test}`;
   }
   const on = notifyOn();
   return `<button class="btn btn-secondary" data-a="notifyToggle" aria-pressed="${on}">${on ? "Notifications on: tap to turn off" : "Notify me when rest is up"}</button>
-    <p class="sh-p small">You'll hear a chime when rest is up${on ? ", and get a notification if you switch apps" : ""}.</p>${test}`;
+    <p class="sh-p small">The screen flashes amber when rest is up, with no sound${on ? ". You'll get a silent notification if you switch apps" : ""}.</p>${test}`;
 }
 setInterval(tickTimers, 500);
 

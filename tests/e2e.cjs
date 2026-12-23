@@ -28,18 +28,16 @@ async function run(name, device) {
   console.log(`\n${name}`);
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...device, serviceWorkers: "block" });
-  // Note the pitch of every tone the app starts, to check the rest's-up chime plays.
+  // Count every sound the app tries to make: the rest's-up alert is meant to be silent.
   await ctx.addInitScript(() => {
-    window.__tones = [];
-    const make = AudioContext.prototype.createOscillator;
-    AudioContext.prototype.createOscillator = function () {
-      const o = make.call(this);
-      const start = o.start.bind(o);
-      o.start = (...args) => {
-        window.__tones.push(Math.round(o.frequency.value));
-        return start(...args);
-      };
-      return o;
+    window.__sounds = 0;
+    const count = (C) => C && (C.prototype.createOscillator = new Proxy(C.prototype.createOscillator, { apply: (f, t, a) => (window.__sounds++, f.apply(t, a)) }));
+    count(window.AudioContext);
+    count(window.webkitAudioContext);
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (...a) {
+      window.__sounds++;
+      return play.apply(this, a);
     };
   });
   const page = await ctx.newPage();
@@ -323,7 +321,7 @@ async function run(name, device) {
   check(["1:15", "1:14"].includes((await page.textContent(".bigclock")).trim()), "rest +15s works");
   await page.click("[data-a=restSkip]");
   check((await page.textContent("[data-rest]")).trim() === "0:00", "rest can be skipped");
-  // When rest runs out, the clock turns into an orange count-up, the screen flashes and a toast says so.
+  // When rest runs out, the clock turns into an orange count-up, the screen flashes amber (no sound) and a toast says so.
   await page.click("[data-a=rest]");
   await page.click('[data-a=restStart][data-v="60"]');
   for (let i = 0; i < 4; i++) await page.click('[data-a=restAdj][data-v="-15"]');
@@ -332,21 +330,25 @@ async function run(name, device) {
   check((await page.textContent(".restbtn [data-rest]")).trim().startsWith("+0:0"), "rest that runs out counts up");
   check((await page.textContent("#toast")).includes("Rest's up"), "and says rest is up");
   check((await page.locator("#flash.go").count()) === 1, "and flashes the screen");
-  await page.waitForFunction(() => window.__tones.length >= 6, null, { timeout: 3000 }).catch(() => {});
-  const tones = await page.evaluate(() => window.__tones.join(","));
-  check(tones === "1047,1319,1568,1047,1319,1568", "and chimes: three rising notes, twice");
+  check((await page.evaluate(() => getComputedStyle(document.getElementById("flash")).backgroundColor)) === "rgb(255, 179, 0)", "in amber");
+  await page.waitForTimeout(150);
+  const peak = await page.evaluate(() => Number(getComputedStyle(document.getElementById("flash")).opacity));
+  check(peak > 0.3, `bright enough to see (opacity ${peak.toFixed(2)})`);
+  await shot("8a-rest-flash");
+  await page.waitForTimeout(1500);
+  check((await page.evaluate(() => window.__sounds)) === 0, "and makes no sound");
   await shot("8b-rest-up");
   await page.click("[data-a=rest]");
   check((await page.locator(".restbtn.over").count()) === 0, "a tap on the timer clears it");
   const ios = await page.evaluate(() => /iPhone|iPad/.test(navigator.userAgent));
   // Service workers are blocked in these runs, so no device is offered notifications here.
   if (ios) check((await page.locator("[data-a=notifyToggle]").count()) === 0, "iPhones and iPads aren't offered notifications");
-  check((await page.textContent(".panel")).includes("chime when rest is up"), "the rest sheet says how the alert works");
+  check((await page.textContent(".panel")).includes("flashes amber when rest is up"), "the rest sheet says how the alert works");
   await page.waitForTimeout(400); // let the sheet finish sliding up
   await shot("8c-rest-sheet");
-  await page.click("[data-a=testSound]");
-  await page.waitForFunction(() => window.__tones.length >= 12, null, { timeout: 3000 }).catch(() => {});
-  check((await page.evaluate(() => window.__tones.length)) === 12, "Play the sound plays the chime");
+  await page.click("[data-a=testFlash]");
+  check((await page.locator("#flash.go").count()) === 1, "Show the flash flashes the screen");
+  check((await page.evaluate(() => window.__sounds)) === 0, "still without a sound");
   await page.keyboard.press("Escape");
   await page.click('.chk[data-si="0"]');
   // A big number typed but not ticked is still checked by log-all; "it's right" logs it.

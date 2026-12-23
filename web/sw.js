@@ -2,7 +2,7 @@
 // the app opens instantly at the gym and picks up a new deploy on the next launch.
 // Calls to the Google Sheet are never cached here (the app keeps its own copy).
 
-const CACHE = "wt-shell-v8";
+const CACHE = "wt-shell-v9";
 const RUNTIME = "wt-runtime-v1";
 const SHELL = [
   "./",
@@ -10,7 +10,6 @@ const SHELL = [
   "./app.js",
   "./api.js",
   "./logic.js",
-  "./sound.js",
   "./body.js",
   "./icons.js",
   "./config.js",

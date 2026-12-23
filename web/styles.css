@@ -129,14 +129,18 @@ a { color: inherit; }
 .restbtn.over { margin: -4px -10px; padding: 4px 10px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
 .restbtn.over .restbar { display: none; }
 @keyframes pulse { 50% { opacity: 0.55; } }
-#flash { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: var(--warn); opacity: 0; }
-#flash.go { animation: flash 1.6s ease-out; }
-@keyframes flash { 10%, 45% { opacity: 0.45; } 0%, 28%, 70%, 100% { opacity: 0; } }
+/* Rest's up: the whole screen flashes amber three times. It's the only alert (no sound), so it's bold. */
+#flash { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: #ffb300; opacity: 0; }
+#flash.go { animation: flash 2.4s ease-in-out; }
+@keyframes flash {
+  0%, 22%, 44%, 66%, 100% { opacity: 0; }
+  8%, 14%, 30%, 36%, 52%, 58% { opacity: 0.8; }
+}
 @media (prefers-reduced-motion: reduce) {
   .restbtn.over { animation: none; }
-  #flash.go { animation: flash-soft 1.2s ease-out; }
+  #flash.go { animation: flash-soft 2s ease-out; }
 }
-@keyframes flash-soft { 20% { opacity: 0.25; } 100% { opacity: 0; } }
+@keyframes flash-soft { 15%, 50% { opacity: 0.6; } 100% { opacity: 0; } }
 
 /* ---------- page ---------- */
 
