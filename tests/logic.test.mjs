@@ -149,7 +149,13 @@ test("adjustNext: a hard set makes the next one lighter or shorter, an easy one 
   assert.deepEqual(next({ kg: 26, reps: 10, rir: 1 }), { kg: "26", reps: "8", adjusted: -1 });
   // A little off target is left alone: the next set copies as usual.
   assert.equal(next({ kg: 26, reps: 8, rir: 2 }), null);
-  assert.equal(next({ kg: 26, reps: 10, rir: 4 }), null);
+  // Easier than planned, even by one rep in reserve, moves it: at the top of the range, the weight goes up.
+  assert.deepEqual(next({ kg: 26, reps: 10, rir: 4 }), { kg: "28", reps: "8", adjusted: 1 });
+  assert.deepEqual(next({ kg: 26, reps: 8, rir: 4 }), { kg: "26", reps: "9", adjusted: 1 });
+  // 40 × 10 at RIR 3 against 8-10 at RIR 2: one step up.
+  const row = L.toTarget({ sets: 3, reps: "8-10", target_kg: 40, target_rir: "2" });
+  assert.deepEqual(L.adjustNext(row, { kg: 40, reps: 10, rir: 3 }, 2, { step: 2.5 }), { kg: "42.5", reps: "8", adjusted: 1 });
+  assert.equal(L.adjustNext(row, { kg: 40, reps: 10, rir: 2 }, 2, { step: 2.5 }), null);
   // Clearly easy: one step up, with the reps that weight should give.
   assert.deepEqual(next({ kg: 26, reps: 10, rir: 5 }), { kg: "28", reps: "8", adjusted: 1 });
   // Easy but only just past the range: same weight, top of the range.

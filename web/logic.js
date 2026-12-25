@@ -251,7 +251,7 @@ export function prefills(target, sets, last, bodyweight, minKg = 0, opts = null)
 
 // The next working set after a ticked one (done: { kg, reps, rir } as logged), when it should
 // change: n is the next set's number. Reps under the range, or 2 or more reps fewer in reserve
-// than that set's RIR target, is a struggle; reps in the range with 2 or more to spare is easy.
+// than that set's RIR target, is a struggle; reps in the range with any more to spare than planned is easy.
 //   With RIR: reps the same weight is worth at the next set's RIR are reps + RIR - target RIR.
 //   If that's still in the range, keep the weight and aim for those reps. Under it, drop the
 //   weight to what gives the bottom of the range (Epley, as for next time), at least one step
@@ -284,14 +284,15 @@ export function adjustNext(target, done, n, opts = {}) {
   const r5 = Math.min(rir, 5);
   const able = Math.floor(reps + r5 - g);
   const struggle = reps < lo || rir <= was.lo - 2;
-  const easy = reps >= lo && rir >= was.hi + 2;
+  const easy = reps >= lo && rir >= was.hi + 1;
   if (!struggle && !easy) return null;
   if (noLoad || assisted(name)) {
     const r = Math.min(hi + 2, Math.max(1, able));
     return r === reps ? null : out(noLoad ? 0 : kg, r, r < reps ? -1 : 1);
   }
   if (easy) {
-    if (able <= hi + 1) return out(kg, Math.min(hi, able), 1);
+    // More reps at the same weight while they fit the range, else the next weight up.
+    if (able <= hi) return able > reps ? out(kg, able, 1) : null;
     if (addedLoad(name)) return out(kg + step, lo, 1);
     const worth = kg * effort(reps, r5);
     const r = Math.floor(30 * (worth / (kg + step) - 1) - g);

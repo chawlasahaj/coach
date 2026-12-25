@@ -105,6 +105,9 @@ async function run(name, device) {
   await page.click('.cell.rir[data-si="1"]');
   await page.click('.rirbtn[data-v="4"]');
   check((await page.getAttribute('.cell.rir[data-si="1"]', "class")).includes("t-easy"), "RIR 4 is coloured green");
+  // One more in reserve than planned is already easy: 12 × 11 at RIR 3 (10-12 at RIR 2) is worth 12 reps next set.
+  await page.click('.cell.rir[data-si="1"]');
+  await page.click('.rirbtn[data-v="3"]');
   check((await page.textContent(".nudge")).includes("That set was easy. Next set: 12 kg × 12."), "an easy set makes the next one harder");
   check((await page.textContent("#toast")).includes("Next set: 12 kg × 12"), "the nudge also pops up, in case the line is scrolled away");
   check((await box(2, "reps").inputValue()) === "12" && (await pre(2, "reps")), "and set 2 is pre-filled with it, still a suggestion");
